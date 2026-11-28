@@ -9,6 +9,7 @@ Audience: fairafric's marketing and branding team, non-technical. Say "synthetic
 - Printed QR sheet (from the deployed URL), phone charged, mobile data on.
 - Laptop: dashboard open and signed in, backup screenshots open in a second window.
 - Data reset the day before (see runbook below).
+- In the dashboard, click **Restart demo** (top bar), so the welcome screen shows and the website is locked. Stop on the welcome screen.
 
 ## 1. Problem (2 min)
 
@@ -25,12 +26,14 @@ Show nothing yet. Hold up the printed bar or the QR sheet.
 
 ## 3. Dashboard (3 min)
 
-1. Open `/dashboard` (signed in before the meeting). The live scan from step 2 is in the counts (within 10 seconds).
-2. "Product performance", One bar: Dark 92%. Start at the Overview: four headline numbers, then "From pack to shop" (scan, product page, feedback, shop click; no rates, because the steps mix sources). Point to the "Synthetic data" badges: history is generated, the scan you just made is live, and the status line says when the last live scan came in. Then the key under the filters: the small icon next to each card title says how sure the number is (scans and feedback "Observed", website metrics "Attributed"). Open "How sure?" if asked. The section links at the top jump to Scans, Website, Feedback, Agent, Ideas and Sources.
-3. Filter market **Austria**, then campaign **Shelf talker, Q4**.
-4. Switch to **All bars**: **Vegan Creamy line** (one code, two bars). Filters apply as soon as you pick one; remove a filter with its chip.
-5. Feedback themes: one example sentence per theme. The feedback you submitted appears with SKU, campaign and market.
-6. Back on One bar, the Ideas row: "Market context", "Ideas to test" and the packaging ideas, one card each: short snippets with sources and dates. "Sources are linked so you can check any detail." Packaging ideas are marked "Suggestion, not validated" (they are also the branding team).
+1. Start on the welcome screen. Say: Finde collects two kinds of data. The QR codes collect scans and feedback from day one. Your own systems add more once you connect them. Read the three columns briefly: what a scan records, what we never record (no names, no IP address stored, no cookies), what you can connect. Click **Open the dashboard**. The live scan from step 2 is in the counts (within 10 seconds).
+2. Click **What a scan records** under the filters: the scan you just made, exactly as stored (time, code, bar, campaign, market, device, language), next to the "Never recorded" list.
+3. Point to the two rows: **From your QR codes** (collected by Finde, live) and **Connected sources** (greyed out). Say: the website is fairafric's own data; we only see it once you connect it. Click **Connect website (demo)**: the website numbers and the shop-click step appear, labelled "Synthetic data". Toggle **QR data only** to show what works with no connection at all, then back to **All sources**.
+4. "Product performance", One bar: Dark 92%. Start at the Overview: four headline numbers, then "From pack to shop" (scan, product page, feedback, shop click; no rates, because the steps mix sources). Point to the "Synthetic data" badges: history is generated, the scan you just made is live, and the status line says when the last live scan came in. Then the key under the filters: the small icon next to each card title says how sure the number is (scans and feedback "Observed", website metrics "Attributed"). Open "How sure?" if asked. The section links at the top jump to Overview, QR data, Connected, Agent, Ideas and Sources.
+5. Filter market **Austria**, then campaign **Shelf talker, Q4**.
+6. Switch to **All bars**: **Vegan Creamy line** (one code, two bars). Filters apply as soon as you pick one; remove a filter with its chip.
+7. Feedback themes: one example sentence per theme. The feedback you submitted appears with SKU, campaign and market.
+8. Back on One bar, the Ideas row: "Market context", "Ideas to test" and the packaging ideas, one card each: short snippets with sources and dates. "Sources are linked so you can check any detail." Packaging ideas are marked "Suggestion, not validated" (they are also the branding team).
 
 ## 4. Agent (2 min)
 

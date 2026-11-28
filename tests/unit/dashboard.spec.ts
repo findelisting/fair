@@ -12,6 +12,7 @@ import {
   normalizeSummary,
   optionsWithScans,
   parseDashboardParams,
+  pageQuery,
   starFills,
   trimComment,
 } from '@/lib/dashboard'
@@ -19,14 +20,14 @@ import {
 // Slice 4 dashboard logic (ADR 0007, spec docs/specs/slice-4-dashboard.md).
 
 test('P-1: defaults and fallbacks for page parameters', () => {
-  expect(parseDashboardParams({})).toEqual({ view: 'product', id: 'dark-92', market: null, campaign: null })
-  expect(parseDashboardParams({ view: 'collection' })).toEqual({ view: 'collection', id: 'vegan-creamy', market: null, campaign: null })
+  expect(parseDashboardParams({})).toEqual({ view: 'product', id: 'dark-92', market: null, campaign: null, src: 'all' })
+  expect(parseDashboardParams({ view: 'collection' })).toEqual({ view: 'collection', id: 'vegan-creamy', market: null, campaign: null, src: 'all' })
   expect(parseDashboardParams({ view: 'product', id: 'creamy-oat', market: 'AT', campaign: 'shelf-q4-2026' })).toEqual({
-    view: 'product', id: 'creamy-oat', market: 'AT', campaign: 'shelf-q4-2026',
+    view: 'product', id: 'creamy-oat', market: 'AT', campaign: 'shelf-q4-2026', src: 'all',
   })
   // Unknown values fall back; an id from the other view is not accepted.
   expect(parseDashboardParams({ view: 'x', id: "1'; drop table", market: 'ZZ', campaign: 'nope' })).toEqual({
-    view: 'product', id: 'dark-92', market: null, campaign: null,
+    view: 'product', id: 'dark-92', market: null, campaign: null, src: 'all',
   })
   expect(parseDashboardParams({ view: 'collection', id: 'dark-92' }).id).toBe('vegan-creamy')
   expect(parseDashboardParams({ id: ['creamy-oat', 'dark-92'] }).id).toBe('creamy-oat')
@@ -169,4 +170,38 @@ test('RD-4: ago text and star fills', () => {
   expect(starFills(0)).toEqual([0, 0, 0, 0, 0])
   expect(starFills(7)).toEqual([1, 1, 1, 1, 1])
   expect(starFills(2.06)).toEqual([1, 1, 0.1, 0, 0])
+})
+
+// Data origin (ADR 0013, spec docs/specs/slice-13-data-origin.md).
+
+test('O-4: src=qr is a page parameter; chip "QR data only"; the API query leaves it out', () => {
+  expect(parseDashboardParams({ src: 'qr' }).src).toBe('qr')
+  expect(parseDashboardParams({ src: 'web' }).src).toBe('all')
+  const p = parseDashboardParams({ src: 'qr', market: 'AT' })
+  expect(pageQuery(p)).toBe('view=product&id=dark-92&market=AT&src=qr')
+  expect(checkApiParams(new URLSearchParams(pageQuery(p))).ok).toBe(true)
+  expect(filterChips({ market: null, campaign: null, src: 'qr' }).map((c) => [c.param, c.label])).toEqual([['src', 'QR data only']])
+  expect(filterChips({ market: null, campaign: null, src: 'all' })).toEqual([])
+})
+
+test('O-2: without the website, the shop tile and journey step are left out and do not set the scale', () => {
+  const s = summary({
+    scans: { total: { live: 0, synthetic: 100 } },
+    pageViews: { byPage: [{ key: 'product', live: 0, synthetic: 50 }] },
+    feedback: { total: { live: 0, synthetic: 10 } },
+    web: { total: { sessions: 0, pageViews: 0, videoPlays: 0, shopClicks: 400 }, byDay: [] },
+  })
+  expect(headlineNumbers(s, { connected: false }).map((h) => h.id)).toEqual(['scans', 'visits', 'feedback'])
+  expect(headlineNumbers(s).map((h) => h.id)).toEqual(['scans', 'visits', 'shop', 'feedback'])
+  const steps = journeySteps(s, { connected: false })
+  expect(steps.map((x) => [x.id, x.share])).toEqual([['scan', 1], ['product', 0.5], ['feedback', 0.1]])
+})
+
+test('O-6: recentLive is read when present and empty when an older database leaves it out', () => {
+  expect(normalizeSummary({}).scans.recentLive).toEqual([])
+  const n = normalizeSummary({
+    scans: { recentLive: [{ ts: '2026-11-28T10:00:00Z', codeLabel: 'Wrapper AT', sku: 'dark-92', campaign: 'wrapper-2026', market: 'AT', device: 'mobile', language: 'de-at' }, { ts: 'x' }] },
+  })
+  expect(n.scans.recentLive[0]).toEqual({ ts: '2026-11-28T10:00:00Z', codeLabel: 'Wrapper AT', sku: 'dark-92', campaign: 'wrapper-2026', market: 'AT', device: 'mobile', language: 'de-at' })
+  expect(n.scans.recentLive[1]).toEqual({ ts: 'x', codeLabel: '', sku: null, campaign: null, market: null, device: 'unknown', language: null })
 })

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, useTransition } from 'react'
-import { campaignName, marketName, newLiveScan, skuName, type DashboardSummary, type View } from '@/lib/dashboard'
+import { campaignName, marketName, newLiveScan, skuName, type DashboardSummary, type SourceFilter, type View } from '@/lib/dashboard'
 
 // Shared live state for the dashboard (ADR 0012, decision 1). One poll every 5 s feeds the top bar,
 // the status line and every number card. A failed poll keeps the last numbers and shows "Reconnecting";
@@ -34,6 +34,12 @@ interface LiveState {
   pulse: number
   /** True while a filter change is loading. */
   pending: boolean
+  /** Demo website connection (ADR 0013, decision 5). False: website numbers are locked and not rendered. */
+  webConnected: boolean
+  /** All sources, or QR data only (ADR 0013, decision 4). */
+  src: SourceFilter
+  /** This page's path and query, for the demo-state forms to come back to. */
+  here: string
   navigate: (href: string) => void
 }
 
@@ -63,10 +69,13 @@ interface Props {
   view: View
   initial: DashboardSummary | null
   collectionId?: string
+  webConnected: boolean
+  src: SourceFilter
+  here: string
   children: React.ReactNode
 }
 
-export function DashboardLive({ query, view, initial, collectionId, children }: Props) {
+export function DashboardLive({ query, view, initial, collectionId, webConnected, src, here, children }: Props) {
   const [data, setData] = useState<DashboardSummary | null>(initial)
   const [ok, setOk] = useState(initial !== null)
   const [event, setEvent] = useState<LiveEvent | null>(null)
@@ -153,6 +162,6 @@ export function DashboardLive({ query, view, initial, collectionId, children }: 
   const navigate = (href: string) => startTransition(() => router.push(href, { scroll: false }))
 
   return (
-    <Ctx.Provider value={{ data, ok, query, view, collectionId, event, pulse, pending, navigate }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ data, ok, query, view, collectionId, event, pulse, pending, navigate, webConnected, src, here }}>{children}</Ctx.Provider>
   )
 }

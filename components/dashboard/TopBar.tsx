@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Plug, QrCode } from 'lucide-react'
+import { ArrowLeft, Info, Plug, QrCode, RotateCcw } from 'lucide-react'
 import { useLive } from './DashboardLive'
+import { DemoStateForm } from './DemoStateForm'
 import { openSources } from './SourcesDrawer'
 
 // Sticky top bar (ADR 0012, decision 2): title, poll status, section links that follow the scroll,
@@ -19,7 +20,8 @@ function timeOf(iso: string) {
 }
 
 export function TopBar({ sections }: { sections: SectionLink[] }) {
-  const { data, ok, pulse } = useLive()
+  const { data, ok, pulse, here } = useLive()
+  const intro = `${here}${here.includes('?') ? '&' : '?'}intro=1`
   const [current, setCurrent] = useState(sections[0]?.id)
 
   // Highlight the section that holds the top part of the screen.
@@ -81,6 +83,20 @@ export function TopBar({ sections }: { sections: SectionLink[] }) {
             <QrCode aria-hidden className="h-4 w-4" />
             <span className="sr-only sm:not-sr-only">QR codes</span>
           </Link>
+          {/* ADR 0013, decision 3: reopen the welcome screen, or reset the screen state before the next run. */}
+          <Link href={intro} data-testid="about-data" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-green-deep ring-1 ring-inset ring-line transition-colors hover:bg-surface">
+            <Info aria-hidden className="h-4 w-4" />
+            <span className="sr-only lg:not-sr-only">About the data</span>
+          </Link>
+          <DemoStateForm
+            action="restart"
+            next={here}
+            testId="restart-demo"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold text-ink-secondary ring-1 ring-inset ring-line transition-colors hover:bg-surface"
+          >
+            <RotateCcw aria-hidden className="h-4 w-4" />
+            <span className="sr-only lg:not-sr-only">Restart demo</span>
+          </DemoStateForm>
         </div>
       </div>
       <nav aria-label="Sections" className="no-scrollbar -mx-1 mt-2 flex gap-1 overflow-x-auto pb-2">

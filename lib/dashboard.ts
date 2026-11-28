@@ -5,11 +5,14 @@ import type { EvidenceKind } from './evidence'
 import { QUESTIONS, type QuestionId } from './agent'
 
 export type View = 'product' | 'collection'
+/** Which data the page shows (ADR 0013, decision 4): everything, or only what the QR codes collect. Page parameter only. */
+export type SourceFilter = 'all' | 'qr'
 export interface DashboardParams {
   view: View
   id: string
   market: string | null
   campaign: string | null
+  src?: SourceFilter
 }
 
 export interface Split {
@@ -28,9 +31,19 @@ export interface RecentFeedback {
   campaign: string | null
   market: string | null
 }
+/** One live scan as stored (ADR 0013, decision 6). These are all the fields a scan has. */
+export interface RecentScan {
+  ts: string
+  codeLabel: string
+  sku: string | null
+  campaign: string | null
+  market: string | null
+  device: string
+  language: string | null
+}
 export interface DashboardSummary {
   asOf: string
-  scans: { total: Split; lastLive: string | null; byDay: KeyedSplit[]; byCampaign: KeyedSplit[]; byMarket: KeyedSplit[]; bySku: KeyedSplit[]; collectionCode: Split }
+  scans: { total: Split; lastLive: string | null; recentLive: RecentScan[]; byDay: KeyedSplit[]; byCampaign: KeyedSplit[]; byMarket: KeyedSplit[]; bySku: KeyedSplit[]; collectionCode: Split }
   pageViews: { byPage: KeyedSplit[] }
   feedback: { total: Split; avgRating: number | null; themes: KeyedSplit[]; recent: RecentFeedback[] }
   web: { total: { sessions: number; pageViews: number; videoPlays: number; shopClicks: number }; byDay: { key: string; sessions: number }[] }
@@ -52,7 +65,13 @@ export function parseDashboardParams(sp: Record<string, Raw>): DashboardParams {
       : rawId && collectionById(rawId) ? rawId : DEFAULT_COLLECTION
   const market = one(sp.market)
   const campaign = one(sp.campaign)
-  return { view, id, market: market && isMarket(market) ? market : null, campaign: campaign && isCampaign(campaign) ? campaign : null }
+  return {
+    view,
+    id,
+    market: market && isMarket(market) ? market : null,
+    campaign: campaign && isCampaign(campaign) ? campaign : null,
+    src: one(sp.src) === 'qr' ? 'qr' : 'all',
+  }
 }
 
 /** D-6: API parameters must all be valid; no fallbacks. */
@@ -103,6 +122,17 @@ export function normalizeSummary(raw: unknown): DashboardSummary {
     scans: {
       total: split(scans.total),
       lastLive: typeof scans.lastLive === 'string' ? scans.lastLive : null,
+      recentLive: Array.isArray(scans.recentLive)
+        ? (scans.recentLive as Record<string, unknown>[]).map((x) => ({
+            ts: String(x.ts ?? ''),
+            codeLabel: String(x.codeLabel ?? ''),
+            sku: typeof x.sku === 'string' ? x.sku : null,
+            campaign: typeof x.campaign === 'string' ? x.campaign : null,
+            market: typeof x.market === 'string' ? x.market : null,
+            device: typeof x.device === 'string' ? x.device : 'unknown',
+            language: typeof x.language === 'string' ? x.language : null,
+          }))
+        : [],
       byDay: keyed(scans.byDay),
       byCampaign: keyed(scans.byCampaign),
       byMarket: keyed(scans.byMarket),
@@ -140,6 +170,13 @@ export function dashboardQuery(p: DashboardParams): string {
   return q.toString()
 }
 
+/** The page URL's query: the API query plus page-only parameters such as `src`. */
+export function pageQuery(p: DashboardParams): string {
+  const q = new URLSearchParams(dashboardQuery(p))
+  if (p.src === 'qr') q.set('src', 'qr')
+  return q.toString()
+}
+
 /**
  * P-7: one "Was this useful?" check per card kind and SKU. ADR 0012 adds `insights` (one per Ideas section)
  * and `agent:<question>` (one per agent answer); the older per-card kinds stay valid.
@@ -168,7 +205,12 @@ export interface HeadlineNumber {
 }
 
 /** Four headline tiles for the selected product or collection. Each carries its data label and evidence tag. */
-export function headlineNumbers(s: DashboardSummary): HeadlineNumber[] {
+export function headlineNumbers(s: DashboardSummary, opts: { connected?: boolean } = {}): HeadlineNumber[] {
+  const all = allHeadlineNumbers(s)
+  return opts.connected === false ? all.filter((h) => h.id !== 'shop') : all
+}
+
+function allHeadlineNumbers(s: DashboardSummary): HeadlineNumber[] {
   const visits = sumSplits(s.pageViews.byPage)
   return [
     { id: 'scans', label: 'QR scans', value: s.scans.total.live + s.scans.total.synthetic, kind: badgeKind(s.scans.total), evidence: 'observed' },
@@ -215,15 +257,16 @@ export function breakdownsToShow(filters: { market: string | null; campaign: str
 // the status line and the star rating.
 
 export interface FilterChip {
-  param: 'market' | 'campaign'
+  param: 'market' | 'campaign' | 'src'
   label: string
 }
 
-/** Removable chips for the active market and campaign filters. The bar is never removable. */
-export function filterChips(p: Pick<DashboardParams, 'market' | 'campaign'>): FilterChip[] {
+/** Removable chips for the active market, campaign and source filters. The bar is never removable. */
+export function filterChips(p: Pick<DashboardParams, 'market' | 'campaign' | 'src'>): FilterChip[] {
   const chips: FilterChip[] = []
   if (p.market) chips.push({ param: 'market', label: marketName(p.market) })
   if (p.campaign) chips.push({ param: 'campaign', label: campaignName(p.campaign) })
+  if (p.src === 'qr') chips.push({ param: 'src', label: 'QR data only' })
   return chips
 }
 
@@ -244,7 +287,7 @@ export interface JourneyStep {
 }
 
 /** QR scan, product page, feedback, shop click. No conversion rates: the steps mix sources (ADR 0012, decision 6). */
-export function journeySteps(s: DashboardSummary): JourneyStep[] {
+export function journeySteps(s: DashboardSummary, opts: { connected?: boolean } = {}): JourneyStep[] {
   const product = s.pageViews.byPage.find((r) => r.key === 'product') ?? { live: 0, synthetic: 0 }
   const raw: Omit<JourneyStep, 'share'>[] = [
     { id: 'scan', label: 'QR scan', value: s.scans.total.live + s.scans.total.synthetic, kind: badgeKind(s.scans.total), evidence: 'observed' },
@@ -252,8 +295,10 @@ export function journeySteps(s: DashboardSummary): JourneyStep[] {
     { id: 'feedback', label: 'Feedback', value: s.feedback.total.live + s.feedback.total.synthetic, kind: badgeKind(s.feedback.total), evidence: 'observed' },
     { id: 'shop', label: 'Shop click', value: s.web.total.shopClicks, kind: 'synthetic', evidence: 'attributed' },
   ]
-  const max = Math.max(1, ...raw.map((r) => r.value))
-  return raw.map((r) => ({ ...r, share: r.value / max }))
+  // Without the website connection the shop step is left out, so it neither shows a number nor sets the scale.
+  const kept = opts.connected === false ? raw.filter((r) => r.id !== 'shop') : raw
+  const max = Math.max(1, ...kept.map((r) => r.value))
+  return kept.map((r) => ({ ...r, share: r.value / max }))
 }
 
 /** "12 s ago", "4 min ago", "3 h ago", "2 days ago". */

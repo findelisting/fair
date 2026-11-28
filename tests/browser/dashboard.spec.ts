@@ -16,6 +16,9 @@ test('login form signs in and returns to the requested page', async ({ page }) =
   await page.getByLabel('Demo password').fill(demoPassword())
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/dashboard\?view=collection&id=vegan-creamy/)
+  // First visit: the welcome screen comes first and keeps the requested page (ADR 0013, W-3).
+  await page.getByTestId('welcome-continue').click()
+  await expect(page).toHaveURL(/\/dashboard\?view=collection&id=vegan-creamy/)
   await expect(page.getByTestId('panel-scans')).toBeVisible()
 })
 
@@ -154,7 +157,8 @@ test.describe('signed in', () => {
   test('RD-6: sticky section links follow the scroll; one key replaces the per-card pills', async ({ page }) => {
     await page.goto('/dashboard')
     const nav = page.getByRole('navigation', { name: 'Sections' })
-    await expect(nav.getByRole('link')).toHaveCount(7)
+    // Overview, QR data, Connected, Agent, Ideas, Sources (ADR 0013, decision 4).
+    await expect(nav.getByRole('link')).toHaveCount(6)
     await expect(page.getByTestId('confidence-key')).toBeVisible()
     for (const id of ['panel-scans', 'panel-feedback']) {
       const tag = page.getByTestId(id).getByTestId('evidence-tag')

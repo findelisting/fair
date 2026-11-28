@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BarChart3, ChevronDown, Eye, Globe, MessageSquare, Route } from 'lucide-react'
+import { BarChart3, ChevronDown, Eye, Globe, Lock, MessageSquare, ReceiptText, Route, ShieldCheck } from 'lucide-react'
 import { DataBadge } from '@/components/DataBadge'
 import { EmptyState } from '@/components/EmptyState'
 import { EvidenceTag } from '@/components/EvidenceTag'
@@ -18,7 +18,10 @@ import {
   starFills,
   sumSplits,
   type DashboardSummary,
+  type RecentScan,
 } from '@/lib/dashboard'
+import { CONNECT_WEB_BUTTON, CONNECT_WEB_TEXT, NEVER_RECORDED, SCAN_FIELDS } from '@/lib/dataSources'
+import { DemoStateForm } from './DemoStateForm'
 import { skusInCollection } from '@/lib/catalog'
 import { THEME_EXAMPLES } from '@/lib/synthetic'
 import { TASTE_NOTES, type Theme } from '@/lib/themes'
@@ -114,6 +117,7 @@ function Empty({ hint }: { hint: string }) {
 export function LiveStatus() {
   const { data, event } = useLive()
   const [now, setNow] = useState<number | null>(null)
+  const [receipt, setReceipt] = useState(false)
   useEffect(() => {
     const tick = () => setNow(Date.now())
     tick()
@@ -122,6 +126,7 @@ export function LiveStatus() {
   }, [])
   const lastLive = data?.scans.lastLive ?? null
   return (
+    <div className="flex flex-col gap-2">
     <section data-testid="live-activity" aria-label="Live activity" className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="flex items-center gap-2 text-ink-secondary">
         <span aria-hidden className={`h-2 w-2 rounded-full ${lastLive ? 'bg-series-live' : 'bg-ink-tertiary/50'}`} />
@@ -146,7 +151,95 @@ export function LiveStatus() {
           </span>
         )}
       </div>
+      <button
+        type="button"
+        data-testid="open-receipt"
+        aria-expanded={receipt}
+        aria-controls="scan-receipt"
+        onClick={() => setReceipt((r) => !r)}
+        className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-semibold text-green-deep ring-1 ring-inset ring-line hover:bg-surface"
+      >
+        <ReceiptText aria-hidden className="h-4 w-4" />
+        What a scan records
+      </button>
     </section>
+    {receipt && <ScanReceipt scan={data?.scans.recentLive[0] ?? null} />}
+    </div>
+  )
+}
+
+const DEVICE_LABEL: Record<string, string> = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop', unknown: 'Unknown' }
+
+function receiptValues(scan: RecentScan): string[] {
+  const day = new Date(scan.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' })
+  return [
+    `${timeOf(scan.ts)}, ${day}`,
+    scan.codeLabel || 'Unknown code',
+    scan.sku ? skuName(scan.sku) : 'Collection code, no bar chosen',
+    scan.campaign ? campaignName(scan.campaign) : 'No campaign',
+    scan.market ? marketName(scan.market) : 'No market',
+    DEVICE_LABEL[scan.device] ?? scan.device,
+    scan.language ?? 'Not sent',
+  ]
+}
+
+/** One scan as it is stored, and what is never stored (ADR 0013, decisions 6 and 7). */
+function ScanReceipt({ scan }: { scan: RecentScan | null }) {
+  const values = scan ? receiptValues(scan) : null
+  return (
+    <section id="scan-receipt" data-testid="scan-receipt" aria-label="What a scan records" className="fade-in grid gap-4 rounded-2xl bg-surface p-5 ring-1 ring-line md:grid-cols-2">
+      <div>
+        <h2 className="flex items-center gap-2 font-display text-base font-bold">
+          <ReceiptText aria-hidden className="h-4 w-4 text-green" />
+          {scan ? 'The latest live scan, as stored' : 'What one scan stores'}
+        </h2>
+        {!scan && <p className="mt-1 text-xs text-ink-tertiary">Scan a code to see a real record.</p>}
+        <dl className="mt-3 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2 text-sm">
+          {SCAN_FIELDS.map((f, i) => (
+            <div key={f.label} className="contents" data-testid="receipt-field">
+              <dt className="font-medium">{f.label}</dt>
+              <dd className="text-ink-secondary">{values ? <span className="font-semibold text-ink">{values[i]}</span> : f.note}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-ink-tertiary">That is the whole record. Nothing else is stored per scan.</p>
+      </div>
+      <div>
+        <h2 className="flex items-center gap-2 font-display text-base font-bold">
+          <ShieldCheck aria-hidden className="h-4 w-4 text-green" />
+          Never recorded
+        </h2>
+        <ul data-testid="never-recorded" className="mt-3 flex flex-col gap-2 text-sm text-ink-secondary">
+          {NEVER_RECORDED.map((n) => (
+            <li key={n} className="flex gap-2">
+              <span aria-hidden className="text-ink-tertiary">×</span>
+              {n}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  )
+}
+
+/** Shown in place of website numbers until the demo website connection is made (ADR 0013, decision 5). No numbers in the page. */
+function LockedNote() {
+  const { here } = useLive()
+  return (
+    <div data-testid="locked" className="flex flex-col gap-3 rounded-xl border border-dashed border-line bg-canvas/60 p-4">
+      <p className="flex items-start gap-2 text-sm text-ink-secondary">
+        <Lock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-ink-tertiary" />
+        <span>{CONNECT_WEB_TEXT}</span>
+      </p>
+      <DemoStateForm
+        action="connect-web"
+        next={here}
+        testId="connect-web"
+        className="inline-flex min-h-10 items-center self-start rounded-full bg-green px-4 text-sm font-semibold text-white transition-colors hover:bg-green-deep"
+      >
+        {CONNECT_WEB_BUTTON}
+      </DemoStateForm>
+    </div>
   )
 }
 
@@ -160,7 +253,7 @@ const KPI_NOTES: Record<string, string> = {
 }
 
 export function Overview() {
-  const { data, pending, pulse } = useLive()
+  const { data, pending, pulse, webConnected, src } = useLive()
   if (!data) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -173,10 +266,22 @@ export function Overview() {
     )
   }
   const range = windowText(data.asOf)
+  // QR data only: the shop tile is left out. Not connected: it stays, locked, with no number.
+  const tiles = headlineNumbers(data, { connected: src !== 'qr' })
   return (
     <div className="flex flex-col gap-4">
-      <section data-testid="headline" aria-label="Headline numbers" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {headlineNumbers(data).map((h) => (
+      <section data-testid="headline" aria-label="Headline numbers" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${tiles.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+        {tiles.map((h) =>
+          h.id === 'shop' && !webConnected ? (
+            <div key={h.id} data-testid="headline-tile" data-kind="locked" className="flex flex-col gap-1 rounded-2xl bg-surface/60 p-4 ring-1 ring-line">
+              <span className="flex items-center gap-1 text-sm font-medium text-ink-tertiary">
+                {h.label}
+                <Lock aria-hidden className="h-3.5 w-3.5" />
+              </span>
+              <span aria-hidden className="font-display text-3xl font-extrabold tracking-tight text-line md:text-4xl">—</span>
+              <span className="mt-1 text-xs text-ink-tertiary">Needs your website data. See Connected sources.</span>
+            </div>
+          ) : (
           <div
             key={h.id}
             data-testid="headline-tile"
@@ -196,7 +301,8 @@ export function Overview() {
               <span>{KPI_NOTES[h.id]}</span>
             </span>
           </div>
-        ))}
+          ),
+        )}
       </section>
       <Journey data={data} />
     </div>
@@ -207,7 +313,9 @@ export function Overview() {
 function Journey({ data }: { data: DashboardSummary }) {
   const mounted = useMounted()
   const reduced = useReducedMotion()
-  const steps = journeySteps(data)
+  const { webConnected, src } = useLive()
+  const steps = journeySteps(data, { connected: webConnected && src !== 'qr' })
+  const lockedShop = !webConnected && src !== 'qr'
   return (
     <section data-testid="journey" aria-labelledby="journey-title" className="rounded-2xl bg-surface p-5 ring-1 ring-line md:p-6">
       <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -243,6 +351,19 @@ function Journey({ data }: { data: DashboardSummary }) {
             </div>
           </li>
         ))}
+        {lockedShop && (
+          <li data-testid="journey-step" data-kind="locked" className="flex flex-col">
+            <span aria-hidden className="ml-3 h-3 w-px bg-line" />
+            <div className="grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-3 text-ink-tertiary">
+              <span className="flex items-center gap-1 text-sm font-medium">
+                Shop click
+                <Lock aria-hidden className="h-3.5 w-3.5" />
+              </span>
+              <span className="h-3 rounded-full border border-dashed border-line" />
+              <span className="w-16 text-right text-xs">Not connected</span>
+            </div>
+          </li>
+        )}
       </ol>
     </section>
   )
@@ -305,9 +426,35 @@ export function ScansCard() {
 }
 
 export function WebCard() {
-  const { data } = useLive()
+  const { data, webConnected, here } = useLive()
   const w = data?.web
   const t = w?.total
+  if (!webConnected) {
+    return (
+      <section data-testid="panel-web" data-state="locked" className="flex flex-col gap-4 rounded-2xl bg-surface/60 p-5 ring-1 ring-line md:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink-secondary">
+            <Globe aria-hidden className="h-4 w-4 text-ink-tertiary" />
+            Website metrics
+          </h2>
+          <span className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold text-ink-secondary ring-1 ring-inset ring-line">
+            <Lock aria-hidden className="h-3 w-3" />
+            Not connected
+          </span>
+        </header>
+        {/* A plain outline of the card, never real numbers (ADR 0013, stress test 3). */}
+        <dl aria-hidden className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm opacity-60">
+          {['Sessions', 'Page views', 'Video plays', 'Shop clicks'].map((label) => (
+            <div key={label}>
+              <dt className="text-xs text-ink-tertiary">{label}</dt>
+              <dd className="font-display text-2xl font-extrabold text-line">—</dd>
+            </div>
+          ))}
+        </dl>
+        <LockedNote />
+      </section>
+    )
+  }
   return (
     <Card id="panel-web" title="Website metrics" icon={<Globe aria-hidden className="h-4 w-4 text-green" />} kind="synthetic">
       {!data ? (
@@ -337,6 +484,12 @@ export function WebCard() {
           <p className="text-xs text-ink-tertiary">Mock website connector. Videos stay on fairafric’s own site.</p>
         </>
       )}
+      <div data-testid="web-connected" className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-ink-tertiary">
+        <span>Demo connection: generated numbers, no real website is linked.</span>
+        <DemoStateForm action="disconnect-web" next={here} testId="disconnect-web" className="min-h-9 font-semibold text-ink-secondary underline underline-offset-4 hover:text-green-deep">
+          Disconnect
+        </DemoStateForm>
+      </div>
     </Card>
   )
 }

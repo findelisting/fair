@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
-import type { FilterChip, View } from '@/lib/dashboard'
+import type { FilterChip, SourceFilter, View } from '@/lib/dashboard'
 import { useLive } from './DashboardLive'
 
 // Filters (ADR 0012, decision 3): bar, market and campaign apply on change; active filters show as
 // removable chips. Without JavaScript the form still submits with the Apply button inside <noscript>.
 // On a phone the selects fold into a "Filters" panel with an active-count badge.
+// ADR 0013 adds the data toggle: all sources, or only what the QR codes collect (`src=qr`).
 
 export interface Option {
   value: string
@@ -22,6 +23,7 @@ interface Props {
   id: string
   market: string | null
   campaign: string | null
+  src: SourceFilter
   barLabel: string
   bars: Option[]
   markets: Option[]
@@ -29,18 +31,41 @@ interface Props {
   chips: FilterChip[]
 }
 
-export function FilterBar({ view, id, market, campaign, barLabel, bars, markets, campaigns, chips }: Props) {
+export function FilterBar({ view, id, market, campaign, src, barLabel, bars, markets, campaigns, chips }: Props) {
   const { navigate, pending } = useLive()
   const [open, setOpen] = useState(false)
 
-  const go = (next: { id?: string; market?: string | null; campaign?: string | null }) => {
+  const go = (next: { id?: string; market?: string | null; campaign?: string | null; src?: SourceFilter | null }) => {
     const q = new URLSearchParams({ view, id: next.id ?? id })
     const m = next.market === undefined ? market : next.market
     const c = next.campaign === undefined ? campaign : next.campaign
+    const d = next.src === undefined ? src : next.src
     if (m) q.set('market', m)
     if (c) q.set('campaign', c)
+    if (d === 'qr') q.set('src', 'qr')
     navigate(`/dashboard?${q.toString()}`)
   }
+
+  const srcQuery = (d: SourceFilter) => {
+    const q = new URLSearchParams({ view, id })
+    if (market) q.set('market', market)
+    if (campaign) q.set('campaign', campaign)
+    if (d === 'qr') q.set('src', 'qr')
+    return `/dashboard?${q.toString()}`
+  }
+  const srcToggle = (d: SourceFilter, label: string) => (
+    <a
+      href={srcQuery(d)}
+      onClick={(e) => {
+        e.preventDefault()
+        go({ src: d })
+      }}
+      aria-current={src === d ? 'true' : undefined}
+      className={`flex min-h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${src === d ? 'bg-ink text-white' : 'text-ink-secondary hover:bg-canvas'}`}
+    >
+      {label}
+    </a>
+  )
 
   const toggle = (v: View, label: string) => (
     <Link
@@ -66,9 +91,14 @@ export function FilterBar({ view, id, market, campaign, barLabel, bars, markets,
         className="flex flex-wrap items-end gap-3 rounded-2xl bg-surface p-3 ring-1 ring-line sm:p-4"
       >
         <input type="hidden" name="view" value={view} />
+        {src === 'qr' && <input type="hidden" name="src" value="qr" />}
         <nav className="flex gap-1 rounded-full bg-canvas p-1" aria-label="View">
           {toggle('product', 'One bar')}
           {toggle('collection', 'All bars')}
+        </nav>
+        <nav data-testid="source-toggle" className="flex gap-1 rounded-full bg-canvas p-1" aria-label="Data shown">
+          {srcToggle('all', 'All sources')}
+          {srcToggle('qr', 'QR data only')}
         </nav>
         <button
           type="button"
@@ -110,7 +140,7 @@ export function FilterBar({ view, id, market, campaign, barLabel, bars, markets,
             </li>
           ))}
           <li>
-            <button type="button" onClick={() => go({ market: null, campaign: null })} className="min-h-9 px-2 font-semibold text-ink-secondary underline underline-offset-4 hover:text-green-deep">
+            <button type="button" onClick={() => go({ market: null, campaign: null, src: null })} className="min-h-9 px-2 font-semibold text-ink-secondary underline underline-offset-4 hover:text-green-deep">
               Clear all
             </button>
           </li>

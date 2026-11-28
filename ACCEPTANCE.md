@@ -24,6 +24,7 @@ Each criterion from SPEC.md section 6 (and CLAUDE.md), how it is met, and how to
 | No cookies or trackers on public pages | No `Set-Cookie` on public routes; CSP `img-src 'self'` | Done; `tests/browser/hardening.spec.ts` |
 | No compliance or certification claims | Claim-word check on research data and synthetic text | Done; `tests/unit/hardening.spec.ts` and `docs/LABEL_AUDIT.md` |
 | README, seed script, demo script | `README.md`, `DEMO_SCRIPT.md` | Done |
+| Clear which data Finde collects and which needs a connection | Welcome screen, rows "From your QR codes" and "Connected sources", locked website with "Connect website (demo)", "QR data only" toggle, scan receipt (ADR 0013) | Done; `tests/browser/onboarding.spec.ts`, `tests/e2e/demoState.spec.ts` |
 
 ## Added after the SPEC
 
