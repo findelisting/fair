@@ -21,6 +21,14 @@ async function pageViews(filter: Record<string, string | null>, since: string) {
   return data ?? []
 }
 
+async function pageViewCount(filter: Record<string, string>) {
+  let q = testDb().from('page_views').select('*', { count: 'exact', head: true })
+  for (const [k, v] of Object.entries(filter)) q = q.eq(k, v)
+  const { count, error } = await q
+  if (error) throw new Error(error.message)
+  return count ?? 0
+}
+
 test('B-PG-1: product page shows the product and demo buttons', async ({ page }) => {
   await page.goto(PRODUCT)
   await expect(page.getByRole('heading', { name: 'Dark 92%' })).toBeVisible()
@@ -78,18 +86,24 @@ test('B-PG-4: the collection page lists its products in order with parameters', 
 
 test('B-PG-5: product, collection and feedback pages each record one live page view', async ({ page }) => {
   // A campaign and market combination that no other test uses, so parallel tests cannot add views here.
+  // Counts before and after, not a start time: the database clock can lag this machine by a second or two.
   const q = 'campaign=trade-fair-2027&market=FR'
-  const since = new Date().toISOString()
+  const base = { campaign_id: 'trade-fair-2027', market: 'FR', source: 'live' }
+  const filters = [
+    { ...base, page: 'product', sku_id: 'dark-92' },
+    { ...base, page: 'collection', collection_id: 'vegan-creamy' },
+    { ...base, page: 'feedback', sku_id: 'creamy-oat' },
+  ]
+  const before = await Promise.all(filters.map((f) => pageViewCount(f)))
   await page.goto(`/p/dark-92?sku=dark-92&${q}`)
   await page.goto(`/c/vegan-creamy?collection=vegan-creamy&${q}`)
   await page.goto(`/f/creamy-oat?sku=creamy-oat&${q}`)
-  const base = { campaign_id: 'trade-fair-2027', market: 'FR', source: 'live' }
-  await expect.poll(async () => (await pageViews({ ...base, page: 'product', sku_id: 'dark-92' }, since)).length).toBe(1)
-  await expect.poll(async () => (await pageViews({ ...base, page: 'collection', collection_id: 'vegan-creamy' }, since)).length).toBe(1)
-  await expect.poll(async () => (await pageViews({ ...base, page: 'feedback', sku_id: 'creamy-oat' }, since)).length).toBe(1)
+  for (const [i, f] of filters.entries()) {
+    await expect.poll(() => pageViewCount(f), { message: f.page }).toBe(before[i] + 1)
+  }
   // Still exactly one each a moment later: no late duplicates.
   await page.waitForTimeout(1_500)
-  expect(await pageViews({ ...base, page: 'product', sku_id: 'dark-92' }, since)).toHaveLength(1)
+  expect(await pageViewCount(filters[0])).toBe(before[0] + 1)
 })
 
 test('B-PG-6: a bot does not record a page view', async ({ browser }) => {
