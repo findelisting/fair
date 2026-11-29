@@ -30,8 +30,8 @@ test('S-4: each action changes one bit and keeps the others; restart clears all'
   expect(applyAction(FLAG_WELCOME | FLAG_WEB, 'disconnect-web')).toBe(FLAG_WELCOME)
   expect(applyAction(FLAG_WEB | 64, 'welcome-done')).toBe(FLAG_WEB | 64 | FLAG_WELCOME)
   expect(applyAction(255, 'restart')).toBe(0)
-  expect(stateOf(0)).toEqual({ welcomeSeen: false, webConnected: false })
-  expect(stateOf(FLAG_WELCOME | FLAG_WEB)).toEqual({ welcomeSeen: true, webConnected: true })
+  expect(stateOf(0)).toMatchObject({ welcomeSeen: false, webConnected: false })
+  expect(stateOf(FLAG_WELCOME | FLAG_WEB)).toMatchObject({ welcomeSeen: true, webConnected: true })
 })
 
 test('S-6: only the four actions are known', () => {

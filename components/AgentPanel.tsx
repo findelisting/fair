@@ -2,6 +2,10 @@ import Link from 'next/link'
 import { Package } from 'lucide-react'
 import { QUESTIONS, agentStatusLine, isQuestionId, type AgentAnswer, type QuestionId } from '@/lib/agent'
 import { getAnswer } from '@/lib/agentData'
+import { QUESTION_SCOPE, SCOPE_LABEL, blockedText, missingScopes } from '@/lib/agentAccess'
+import { effectiveScopes, type DemoState } from '@/lib/demoState'
+import { AgentChat } from './dashboard/AgentChat'
+import { AgentPermissions } from './dashboard/AgentPermissions'
 import { agentCardId } from '@/lib/dashboard'
 import { AnswerStream } from './dashboard/AnswerStream'
 import { InsightCheck } from './dashboard/InsightCheck'
@@ -22,14 +26,21 @@ interface Props {
   questionIds?: readonly QuestionId[]
   /** True when the dashboard has a market or campaign filter, which the fixed questions do not use. */
   filtersActive?: boolean
+  /** Demo state with the agent access (ADR 0014). Without it the panel behaves as before (all scopes). */
+  access?: { state: DemoState; settingsOpen: boolean; here: string }
 }
 
-export async function AgentPanel({ ask, hrefFor, questionIds, filtersActive = false }: Props) {
+export async function AgentPanel({ ask, hrefFor, questionIds, filtersActive = false, access }: Props) {
   const listed = QUESTIONS.filter((q) => !questionIds || questionIds.includes(q.id))
   const id = typeof ask === 'string' && isQuestionId(ask) && listed.some((q) => q.id === ask) ? ask : null
+  // Permission first (ADR 0014, decision 2): until access is saved, or while settings are open, only the card shows.
+  const showCard = access ? !access.state.agentSet || access.settingsOpen : false
+  const allowed = access ? effectiveScopes(access.state) : null
+  const settingsHref = access ? `${access.here}${access.here.includes('?') ? '&' : '?'}agent=settings#agent` : ''
+  const blocked = id && access ? missingScopes([QUESTION_SCOPE[id]], access.state) : null
   let answer: AgentAnswer | null = null
   let failed = false
-  if (id) {
+  if (id && !showCard && !blocked) {
     try {
       answer = await getAnswer(id)
     } catch (e) {
@@ -50,6 +61,29 @@ export async function AgentPanel({ ask, hrefFor, questionIds, filtersActive = fa
           counted from that data, with sources. No external AI; it makes no claims and changes nothing.
         </p>
       </header>
+      {access && showCard ? (
+        <AgentPermissions state={access.state} next={`${access.here}#agent`} />
+      ) : (
+      <>
+      {access && allowed && (
+        <div data-testid="agent-access" className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-mist">Agent may use:</span>
+          {allowed.length === 0 ? (
+            <span data-testid="agent-no-access" className="font-semibold text-ivory">
+              nothing yet. The agent has no data access.
+            </span>
+          ) : (
+            allowed.map((sc) => (
+              <span key={sc} data-testid="agent-scope-chip" data-scope={sc} className="rounded-full bg-night-raised px-3 py-1 font-medium text-ivory ring-1 ring-inset ring-white/10">
+                {SCOPE_LABEL[sc]}
+              </span>
+            ))
+          )}
+          <a href={settingsHref} data-testid="agent-change-access" className="ml-1 font-semibold text-gold underline underline-offset-2">
+            Change access
+          </a>
+        </div>
+      )}
       <ul className="flex flex-wrap gap-2" aria-label="Suggested questions">
         {listed.map((q) => (
           <li key={q.id}>
@@ -77,13 +111,20 @@ export async function AgentPanel({ ask, hrefFor, questionIds, filtersActive = fa
         <div data-testid="agent-answer" className="rise-in flex flex-col gap-2 rounded-xl bg-surface p-5 text-ink">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h3 className="text-sm font-semibold text-ink-secondary">{QUESTIONS.find((q) => q.id === id)!.question}</h3>
-            {!failed && <EvidenceTag kind={QUESTION_EVIDENCE[id]} withLabel className="shrink-0" />}
+            {!failed && !blocked && <EvidenceTag kind={QUESTION_EVIDENCE[id]} withLabel className="shrink-0" />}
           </div>
           <p data-testid="agent-scope" className="text-xs text-ink-secondary">
             Covers: {QUESTIONS.find((q) => q.id === id)!.scope}
             {filtersActive && <span className="font-semibold"> · The dashboard filters do not apply to this answer.</span>}
           </p>
-          {failed || !answer ? (
+          {blocked ? (
+            <p data-testid="agent-blocked" className="font-display text-lg font-semibold leading-snug">
+              {blockedText(blocked)}{' '}
+              <a href={settingsHref} className="text-base text-green-deep underline underline-offset-2">
+                Change access
+              </a>
+            </p>
+          ) : failed || !answer ? (
             <p data-testid="agent-answer-text" className="font-display text-lg font-semibold leading-snug">
               The answer is not available right now. Please try again in a moment.
             </p>
@@ -94,6 +135,9 @@ export async function AgentPanel({ ask, hrefFor, questionIds, filtersActive = fa
             </AnswerStream>
           )}
         </div>
+      )}
+      {access && <AgentChat settingsHref={settingsHref} />}
+      </>
       )}
     </section>
   )

@@ -157,7 +157,13 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
         )}
 
         <Reveal id="agent" index={5} label="Product agent">
-          <AgentPanel ask={sp.ask} hrefFor={hrefFor} questionIds={isProduct ? undefined : COLLECTION_QUESTIONS} filtersActive={filtered} />
+          <AgentPanel
+            ask={sp.ask}
+            hrefFor={hrefFor}
+            questionIds={isProduct ? undefined : COLLECTION_QUESTIONS}
+            filtersActive={filtered}
+            access={{ state, settingsOpen: sp.agent === 'settings', here }}
+          />
         </Reveal>
 
         {hasIdeas && (

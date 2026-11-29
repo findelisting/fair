@@ -7,8 +7,18 @@ export const STATE_MAX_AGE_S = 7 * 24 * 3600
 
 export const FLAG_WELCOME = 1
 export const FLAG_WEB = 2
+// Agent access (ADR 0014, decision 3).
+export const FLAG_AGENT_SET = 4
+export const FLAG_SCOPE_QR = 8
+export const FLAG_SCOPE_CONNECTED = 16
+export const FLAG_SCOPE_WEB = 32
 
-export const STATE_ACTIONS = ['welcome-done', 'connect-web', 'disconnect-web', 'restart'] as const
+export const AGENT_SCOPES = ['qr', 'connected', 'web'] as const
+export type AgentScope = (typeof AGENT_SCOPES)[number]
+export const SCOPE_FLAG: Record<AgentScope, number> = { qr: FLAG_SCOPE_QR, connected: FLAG_SCOPE_CONNECTED, web: FLAG_SCOPE_WEB }
+const ALL_SCOPE_FLAGS = FLAG_SCOPE_QR | FLAG_SCOPE_CONNECTED | FLAG_SCOPE_WEB
+
+export const STATE_ACTIONS = ['welcome-done', 'connect-web', 'disconnect-web', 'restart', 'agent-access'] as const
 export type StateAction = (typeof STATE_ACTIONS)[number]
 
 const enc = new TextEncoder()
@@ -45,8 +55,15 @@ export function isStateAction(x: unknown): x is StateAction {
   return typeof x === 'string' && (STATE_ACTIONS as readonly string[]).includes(x)
 }
 
-/** New flags after an action. Each action changes one bit and keeps the others; restart clears all. */
-export function applyAction(flags: number, action: StateAction): number {
+export function isAgentScope(x: unknown): x is AgentScope {
+  return typeof x === 'string' && (AGENT_SCOPES as readonly string[]).includes(x)
+}
+
+/**
+ * New flags after an action. Each action changes its own bits and keeps the others; restart clears all.
+ * agent-access saves exactly the given scopes (unknown values are ignored) and marks access as saved.
+ */
+export function applyAction(flags: number, action: StateAction, scopes: readonly unknown[] = []): number {
   switch (action) {
     case 'welcome-done':
       return flags | FLAG_WELCOME
@@ -56,12 +73,31 @@ export function applyAction(flags: number, action: StateAction): number {
       return flags & ~FLAG_WEB
     case 'restart':
       return 0
+    case 'agent-access': {
+      let next = (flags & ~ALL_SCOPE_FLAGS) | FLAG_AGENT_SET
+      for (const sc of scopes) if (isAgentScope(sc)) next |= SCOPE_FLAG[sc]
+      return next
+    }
   }
 }
 
 export interface DemoState {
   welcomeSeen: boolean
   webConnected: boolean
+  /** True once the client saved agent access (ADR 0014). */
+  agentSet: boolean
+  /** Scopes as granted. "connected" may be granted while the website is not connected; see effectiveScopes. */
+  granted: AgentScope[]
 }
 
-export const stateOf = (flags: number): DemoState => ({ welcomeSeen: (flags & FLAG_WELCOME) !== 0, webConnected: (flags & FLAG_WEB) !== 0 })
+export const stateOf = (flags: number): DemoState => ({
+  welcomeSeen: (flags & FLAG_WELCOME) !== 0,
+  webConnected: (flags & FLAG_WEB) !== 0,
+  agentSet: (flags & FLAG_AGENT_SET) !== 0,
+  granted: AGENT_SCOPES.filter((sc) => (flags & SCOPE_FLAG[sc]) !== 0),
+})
+
+/** Scopes the agent may use now: connected sources count only while the website is connected (ADR 0014, decision 3). */
+export function effectiveScopes(st: DemoState): AgentScope[] {
+  return st.granted.filter((sc) => sc !== 'connected' || st.webConnected)
+}

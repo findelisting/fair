@@ -17,7 +17,7 @@ export async function POST(request: Request) {
 
   const cookie = request.headers.get('cookie') ?? ''
   const current = /(?:^|;\s*)finde_demo_state=([^;]+)/.exec(cookie)?.[1]
-  const flags = applyAction(await readState(current ? decodeURIComponent(current) : null, cfg.secret), action)
+  const flags = applyAction(await readState(current ? decodeURIComponent(current) : null, cfg.secret), action, form?.getAll('scope') ?? [])
 
   const next = safeNext(String(form?.get('next') ?? ''))
   const res = NextResponse.redirect(new URL(next, request.url), { status: 303, headers: noStore })

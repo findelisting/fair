@@ -37,12 +37,17 @@ Show nothing yet. Hold up the printed bar or the QR sheet.
 
 ## 4. Agent (2 min)
 
-Frame it first: not a chatbot. Every bar on the shelf feeds one product, and the product agent reports from that memory. Click the prepared questions in turn: the agent says what it is looking at, the answer types out (Stop shows it at once), then its sources appear. Point to its evidence label, then open the sources.
+Frame it first: not a chatbot. Every bar on the shelf feeds one product, and the product agent reports from that memory.
+
+First the agent asks what it may use (ADR 0014). Leave "Your QR data" checked and click "Save access". Say: "The agent works only on data you allow. It changes nothing, and nothing you type is stored." "Connected sources" stays greyed out until the website is connected; "Public web references" are pre-researched listings, with no live browsing.
+
+Click the prepared questions in turn: the agent says what it is looking at, the answer types out (Stop shows it at once), then its sources appear. Point to its evidence label, then open the sources.
 
 1. "Which packaging had the most scans in Austria?" Expected: the Dark 92% wrapper code leads the shelf talker.
 2. "Which campaign drove visits to the feedback page?" Expected: the shelf talker.
 3. "Which theme comes up most for the 92% bar?" Expected: bitterness.
-4. Optional: "What do comparable dark bars cost?" Prices with `~` are estimates from public listings.
+4. "What do comparable dark bars cost?" With QR data only it answers "Needs Public web references access." Click "Change access", tick "Public web references", save, and ask again. Prices with `~` are estimates from public listings.
+5. Guided chat: type "Which bar gets the best rating?", then "How many scans in Austria in the last 7 days?". Each answer shows "Covers:" (how the question was read), the scopes used, and its sources. Type something it cannot answer, such as "Should we launch a white chocolate bar?": it says "I can't answer that from your data yet." and offers three questions it can answer.
 
 Point out: each answer shows the tables, filters, row counts (live and synthetic separately) and the as-of time. No external AI model; answers are counted from the data.
 

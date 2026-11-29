@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { sessionCookie } from './support/auth'
+import { READY_ACTIONS, sessionCookie, stateCookie } from './support/auth'
 import { E2E_LANGUAGE, testDb } from './support/db'
 
 // Spec: docs/specs/slice-6-product-agent.md section 7.2. Real database with slice 5 synthetic data.
@@ -33,7 +33,9 @@ function numbers(sentence: string): number[] {
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ request }) => {
-  cookie = await sessionCookie(request)
+  const session = await sessionCookie(request)
+  // The agent answers only within the scopes the client allowed (ADR 0014); these tests allow all of them.
+  cookie = `${session}; ${await stateCookie(request, session, READY_ACTIONS)}`
 })
 
 test('E-AG-9: without a session the agent API is refused', async ({ request }) => {

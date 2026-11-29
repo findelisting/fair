@@ -75,7 +75,7 @@ Printable QR sheet: `/dashboard/codes`, behind the dashboard password. Codes pri
 
 Synthetic data ages: its last day is the day you seed. Reset the day before a demo.
 
-**Screen state is separate from data.** The welcome screen and the demo website connection are kept per browser in a signed cookie (ADR 0013), not in the database, so `npm run reset` does not touch them. Click **Restart demo** in the dashboard's top bar before each run: the welcome screen comes back and the website is locked again. **About the data** reopens the welcome screen without resetting anything.
+**Screen state is separate from data.** The welcome screen, the demo website connection and the agent access are kept per browser in a signed cookie (ADR 0013), not in the database, so `npm run reset` does not touch them. Click **Restart demo** in the dashboard's top bar before each run: the welcome screen comes back, the website is locked again and the agent asks for access again (ADR 0014). **About the data** reopens the welcome screen without resetting anything.
 
 Both scripts refuse to run unless `SUPABASE_URL` belongs to `DEMO_SUPABASE_PROJECT_ID`.
 

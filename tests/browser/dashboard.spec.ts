@@ -111,7 +111,7 @@ test.describe('signed in', () => {
   test('UX-8: the collection view lists only questions that span products', async ({ page }) => {
     await page.goto('/dashboard?view=collection&id=vegan-creamy')
     const panel = page.getByTestId('agent-panel')
-    await expect(panel.getByRole('link')).toHaveCount(2)
+    await expect(panel.getByRole('list', { name: 'Suggested questions' }).getByRole('link')).toHaveCount(2)
     await expect(panel).not.toContainText('92% bar')
     await expect(page.getByTestId('panel-scans')).toContainText('Collection code, no bar chosen')
   })
