@@ -127,7 +127,7 @@ export function LiveStatus() {
   const lastLive = data?.scans.lastLive ?? null
   return (
     <div className="flex flex-col gap-2">
-    <section data-testid="live-activity" aria-labelledby="live-activity-title" className="grid gap-2 rounded-2xl bg-surface p-4 text-sm ring-1 ring-line sm:grid-cols-[1fr_auto] sm:items-center">
+    <section data-testid="live-activity" aria-labelledby="live-activity-title" className="grid gap-2 rounded-2xl bg-surface p-4 text-sm ring-1 ring-line sm:grid-cols-[auto_1fr_auto] sm:items-center sm:gap-x-4">
       <h2 id="live-activity-title" className="font-display text-base font-bold">Live activity</h2>
       <span className="flex items-center gap-2 text-ink-secondary">
         <span aria-hidden className={`h-2 w-2 rounded-full ${lastLive ? 'bg-series-live' : 'bg-ink-tertiary/50'}`} />
@@ -145,7 +145,7 @@ export function LiveStatus() {
           <span
             key={event.id}
             data-testid="live-event"
-            className="rise-in flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-green/10 px-3 py-2 sm:col-span-2 font-semibold text-green-deep ring-1 ring-inset ring-green/30"
+            className="rise-in flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-green/10 px-3 py-2 sm:col-span-3 sm:row-start-2 font-semibold text-green-deep ring-1 ring-inset ring-green/30"
           >
             <span className="tabular-nums">{timeOf(event.at)}</span>
             <span>{event.text}</span>
@@ -158,7 +158,7 @@ export function LiveStatus() {
         aria-expanded={receipt}
         aria-controls="scan-receipt"
         onClick={() => setReceipt((r) => !r)}
-        className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 font-semibold text-green-deep ring-1 ring-inset ring-line hover:bg-surface"
+        className="inline-flex min-h-9 items-center gap-1.5 justify-self-start rounded-full px-3 font-semibold text-green-deep ring-1 ring-inset ring-line hover:bg-canvas sm:justify-self-end"
       >
         <ReceiptText aria-hidden className="h-4 w-4" />
         What a scan records
