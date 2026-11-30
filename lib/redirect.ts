@@ -27,7 +27,7 @@ export interface RedirectDeps {
   /** Runs work after the response is sent (Next.js after()). */
   schedule(task: () => Promise<unknown>): void
   limiter: Limiter
-  /** Canonical origin, used in production instead of the request's Host. */
+  /** Configured origin. Used in production only when it is in ALLOWED_ORIGINS. */
   siteUrl?: string
   env?: Env
   log?(message: string): void
@@ -45,10 +45,25 @@ export const HARD_LIMIT_MS = 5_000
 const SLUG = /^[a-z0-9-]{3,32}$/
 const INACTIVE_PATH = '/code-inactive'
 
-/** Production: the canonical site origin, never the Host header. Elsewhere: the request's own origin. */
+export const CANONICAL_ORIGIN = 'https://fairafric-demo.thefindeapp.com'
+/** Public origins a scan may be sent to. A new public domain must be added here. */
+export const ALLOWED_ORIGINS: readonly string[] = [CANONICAL_ORIGIN]
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
+/**
+ * Production: PUBLIC_BASE_URL if it is in ALLOWED_ORIGINS, otherwise CANONICAL_ORIGIN. Never the Host header.
+ * Elsewhere, the request's own origin is used only for local hosts, the dev server (for phones on the same
+ * network) and this deployment's own Vercel addresses. Anything else goes to CANONICAL_ORIGIN.
+ */
 export function redirectOrigin(requestUrl: string, siteUrl: string | undefined, env: Env): string {
-  if (env.VERCEL_ENV === 'production' && siteUrl) return new URL(siteUrl).origin
-  return new URL(requestUrl).origin
+  if (env.VERCEL_ENV === 'production') {
+    const configured = siteUrl && URL.canParse(siteUrl) ? new URL(siteUrl).origin : ''
+    return ALLOWED_ORIGINS.includes(configured) ? configured : CANONICAL_ORIGIN
+  }
+  const own = new URL(requestUrl)
+  if (LOCAL_HOSTS.includes(own.hostname) || env.NODE_ENV === 'development') return own.origin
+  const isOwnDeployment = own.protocol === 'https:' && [env.VERCEL_URL, env.VERCEL_BRANCH_URL].includes(own.host)
+  return isOwnDeployment ? own.origin : CANONICAL_ORIGIN
 }
 
 /** Target path built only from stored data. The incoming query string is never used. */

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fallbackCode } from '../../lib/catalog'
 import { createLimiter } from '../../lib/rateLimit'
-import { createRedirectHandler, type CodeTarget, type RedirectDeps, type ScanInput } from '../../lib/redirect'
+import { CANONICAL_ORIGIN, createRedirectHandler, redirectOrigin, type CodeTarget, type RedirectDeps, type ScanInput } from '../../lib/redirect'
 
 // Spec: docs/specs/slice-2-qr-redirect.md section 7.3. Fake database, limiter and scheduler.
 
@@ -216,4 +216,25 @@ test('U-RD-17: logs contain no IP address and no user agent', async () => {
   expect(text.length).toBeGreaterThan(0)
   expect(text).not.toContain('203.0.113.7')
   expect(text).not.toContain('iPhone')
+})
+
+test('U-RD-18: production only redirects to allowed origins, whatever PUBLIC_BASE_URL says', () => {
+  const env = { VERCEL_ENV: 'production', NODE_ENV: 'production', VERCEL_URL: 'app-1.vercel.app' }
+  for (const site of [undefined, '', 'not a url', 'https://evil.example', 'http://fairafric-demo.thefindeapp.com', 'https://fairafric-demo.thefindeapp.com.evil.example', CANONICAL_ORIGIN, CANONICAL_ORIGIN + '/']) {
+    for (const url of ['https://evil.example/r/d92-at', 'https://app-1.vercel.app/r/d92-at', 'http://localhost:3000/r/d92-at']) {
+      expect(redirectOrigin(url, site, env), String(site)).toBe(CANONICAL_ORIGIN)
+    }
+  }
+})
+
+test('U-RD-19: outside production, unknown hosts go to the canonical origin', () => {
+  const preview = { VERCEL_ENV: 'preview', NODE_ENV: 'production', VERCEL_URL: 'app-1.vercel.app', VERCEL_BRANCH_URL: 'app-git-x.vercel.app' }
+  expect(redirectOrigin('https://app-1.vercel.app/r/x', undefined, preview)).toBe('https://app-1.vercel.app')
+  expect(redirectOrigin('https://app-git-x.vercel.app/r/x', undefined, preview)).toBe('https://app-git-x.vercel.app')
+  for (const url of ['https://other.vercel.app/r/x', 'https://evil.example/r/x', 'http://app-1.vercel.app/r/x']) {
+    expect(redirectOrigin(url, 'https://evil.example', preview), url).toBe(CANONICAL_ORIGIN)
+  }
+  expect(redirectOrigin('https://evil.example/r/x', undefined, { NODE_ENV: 'production' })).toBe(CANONICAL_ORIGIN)
+  expect(redirectOrigin('http://localhost:3000/r/x', undefined, { NODE_ENV: 'production' })).toBe('http://localhost:3000')
+  expect(redirectOrigin('http://192.168.1.20:3000/r/x', undefined, { NODE_ENV: 'development' })).toBe('http://192.168.1.20:3000')
 })

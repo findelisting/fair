@@ -44,7 +44,7 @@ Set in `.env.local` (local) and in Vercel **production** settings (deploy). All 
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key (`sb_secret_...`) | App, scripts, tests |
 | `DEMO_SUPABASE_PROJECT_ID` | Project ref; scripts refuse to run if it does not match `SUPABASE_URL` | Scripts, tests |
 | `SUPABASE_DB_URL` | Session pooler connection string (not the direct `db.<ref>` host) | `npm run db:push` and `npm run check:rls`, local only |
-| `PUBLIC_BASE_URL` | Public origin, e.g. `https://fairafric-demo.thefindeapp.com` | QR codes and redirects |
+| `PUBLIC_BASE_URL` | Public origin, e.g. `https://fairafric-demo.thefindeapp.com`. For redirects, it must also be in `ALLOWED_ORIGINS` in `lib/redirect.ts` | QR codes and redirects |
 | `DEMO_DASHBOARD_PASSWORD`, `DEMO_SESSION_SECRET` | Dashboard gate. Password at least a few words or random; secret at least 16 characters. Use different values in Vercel than locally | App |
 
 ## Run

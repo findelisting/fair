@@ -5,8 +5,7 @@ import type { NextConfig } from "next";
 // - No frame or media sources: the demo embeds no video and no third-party content.
 // - The browser never talks to Supabase (all data access is server-side), so connect-src is 'self'.
 //
-// As in Finde, the full CSP ships as Report-Only first, and a small policy that cannot break
-// anything is enforced now. Next.js injects inline bootstrap scripts, so script-src needs
+// The full CSP is enforced. Next.js injects inline bootstrap scripts, so script-src needs
 // 'unsafe-inline' until nonces are wired in.
 //
 // Kept inline in this file on purpose: on machines where Windows blocks the native SWC binary,
@@ -14,7 +13,7 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-const reportOnlyCsp = [
+const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
@@ -29,11 +28,8 @@ const reportOnlyCsp = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-const enforcedCsp = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
-
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: enforcedCsp },
-  { key: "Content-Security-Policy-Report-Only", value: reportOnlyCsp },
+  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

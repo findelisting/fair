@@ -9,7 +9,7 @@ Implements [ADR 0007](../adr/0007-dashboard.md).
 | G-1 | Without a valid session cookie, `/dashboard`, `/dashboard/codes` and any `/dashboard/...` page redirect (307) to `/login?next=<path>` |
 | G-2 | Without a valid cookie, `/api/dashboard`, `/api/agent` and `/api/insight-check` return 401 JSON `{ error: 'sign in required' }` |
 | G-3 | Correct password: one cookie `finde_demo_session`, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 7 days, `Secure` in production; then redirect to `next` |
-| G-4 | Wrong password: same message "That password did not work." every time; after 5 tries per minute per address: "Too many tries. Wait a minute." |
+| G-4 | Wrong password: same message "That password did not work." every time; after 5 failed tries per minute per address: "Too many tries. Wait a minute.", and even the right password is refused until the minute ends. Counted per server instance |
 | G-5 | `next` is followed only when it starts with one `/` (not `//`, not `/\`); otherwise `/dashboard` |
 | G-6 | Tampered, expired, malformed or empty cookie is rejected |
 | G-7 | Password or secret not set: login shows "Dashboard not configured." and never signs in |

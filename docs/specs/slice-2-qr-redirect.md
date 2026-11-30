@@ -55,7 +55,7 @@ A failed or late call is logged with `console.error`: slug, reason and duration 
 
 ### 4.1 Targets
 
-The incoming query string is always ignored. The origin is `PUBLIC_BASE_URL` when `VERCEL_ENV === 'production'`, otherwise the request's own origin.
+The incoming query string is always ignored. When `VERCEL_ENV === 'production'`, the origin is `PUBLIC_BASE_URL` if it is in `ALLOWED_ORIGINS` (`lib/redirect.ts`), otherwise `CANONICAL_ORIGIN`. Elsewhere, the request's own origin is used only for local hosts, the dev server and the deployment's own Vercel addresses; any other host goes to `CANONICAL_ORIGIN`.
 
 | `target_type` | Location |
 |---|---|
@@ -88,7 +88,7 @@ The first tag of `Accept-Language`, without its `;q=` weight, lowercased, then:
 
 ### 4.5 Rate limit
 
-60 recorded scans per minute per address, fixed window, in memory, at most 10,000 tracked addresses (Finde's `createLimiter`). The address is the first entry of `x-forwarded-for`, else `x-real-ip`, else `unknown`. Over the limit the phone is still redirected, with no record.
+60 recorded scans per minute per address, fixed window, in memory, at most 10,000 tracked addresses (Finde's `createLimiter`). The address is the first entry of `x-forwarded-for`, else `x-real-ip`, else `unknown`. Over the limit the phone is still redirected, with no record. Expired addresses are deleted on the next call, or by a timer when no call comes (a paused serverless instance runs it on resume).
 
 ### 4.6 Test marker
 

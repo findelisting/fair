@@ -44,3 +44,33 @@ test('U-RL-5: memory stays bounded with many addresses', () => {
   expect(limiter.size()).toBeLessThanOrEqual(10_000)
   expect(limiter.allow('fresh')).toBe(true)
 })
+
+test('U-RL-6: expired addresses are deleted on the next call, active ones stay', () => {
+  const clock = fakeClock()
+  const limiter = createLimiter(1, 60_000, clock.now)
+  limiter.allow('old')
+  clock.advance(30_000)
+  limiter.allow('recent')
+  clock.advance(30_000)
+  expect(limiter.allow('new')).toBe(true)
+  expect(limiter.size()).toBe(2)
+  expect(limiter.allow('recent')).toBe(false)
+})
+
+test('U-RL-7: expired addresses are deleted even when no call comes', async () => {
+  const limiter = createLimiter(60, 30)
+  limiter.allow('a')
+  expect(limiter.size()).toBe(1)
+  await expect.poll(() => limiter.size(), { timeout: 2_000 }).toBe(0)
+})
+
+test('U-RL-8: a refund takes back one counted request', () => {
+  const clock = fakeClock()
+  const limiter = createLimiter(1, 60_000, clock.now)
+  expect(limiter.allow('a')).toBe(true)
+  limiter.refund('a')
+  limiter.refund('a')
+  limiter.refund('unknown')
+  expect(limiter.allow('a')).toBe(true)
+  expect(limiter.allow('a')).toBe(false)
+})
