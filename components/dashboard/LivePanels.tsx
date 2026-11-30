@@ -127,7 +127,8 @@ export function LiveStatus() {
   const lastLive = data?.scans.lastLive ?? null
   return (
     <div className="flex flex-col gap-2">
-    <section data-testid="live-activity" aria-label="Live activity" className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <section data-testid="live-activity" aria-labelledby="live-activity-title" className="grid gap-2 rounded-2xl bg-surface p-4 text-sm ring-1 ring-line sm:grid-cols-[1fr_auto] sm:items-center">
+      <h2 id="live-activity-title" className="font-display text-base font-bold">Live activity</h2>
       <span className="flex items-center gap-2 text-ink-secondary">
         <span aria-hidden className={`h-2 w-2 rounded-full ${lastLive ? 'bg-series-live' : 'bg-ink-tertiary/50'}`} />
         {lastLive && now ? (
@@ -144,7 +145,7 @@ export function LiveStatus() {
           <span
             key={event.id}
             data-testid="live-event"
-            className="rise-in inline-flex items-center gap-2 rounded-full bg-green/10 px-3 py-1 font-semibold text-green-deep ring-1 ring-inset ring-green/30"
+            className="rise-in flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-green/10 px-3 py-2 sm:col-span-2 font-semibold text-green-deep ring-1 ring-inset ring-green/30"
           >
             <span className="tabular-nums">{timeOf(event.at)}</span>
             <span>{event.text}</span>
@@ -333,20 +334,20 @@ function Journey({ data }: { data: DashboardSummary }) {
                 <span className="draw-line block h-full w-px bg-ink-tertiary/60" style={{ '--i': i } as React.CSSProperties} />
               </span>
             )}
-            <div className="grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(7rem,11rem)_1fr_auto]">
               <span className="flex flex-wrap items-center gap-1 text-sm font-medium">
                 {s.label}
                 <EvidenceTag kind={s.evidence} />
               </span>
-              <span className="h-3 rounded-full bg-canvas">
+              <span className="col-span-2 row-start-2 h-3 rounded-full bg-canvas sm:col-span-1 sm:row-start-auto">
                 <span
                   className={`grow-row block h-full rounded-full ${s.kind === 'synthetic' ? 'mark-synthetic' : s.kind === 'live' ? 'bg-series-live' : 'bg-green'}`}
                   style={{ width: mounted ? `${Math.max(s.share * 100, s.value > 0 ? 1 : 0)}%` : '0%', transitionDelay: reduced ? '0ms' : `${i * 150}ms` }}
                 />
               </span>
-              <span className="flex items-center gap-2">
+              <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
                 <Num value={s.value} className="w-16 text-right font-display text-lg font-bold" />
-                <DataBadge kind={s.kind} className="hidden sm:inline-flex" />
+                <DataBadge kind={s.kind} />
               </span>
             </div>
           </li>

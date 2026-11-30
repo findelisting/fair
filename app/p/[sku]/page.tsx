@@ -40,8 +40,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
   return (
     <main id="main" className="min-h-[calc(100dvh-36px)] [--focus-ring:var(--color-caramel)] bg-cream text-cocoa">
       <section className="cocoa-grain text-cream">
-        <div className="mx-auto grid max-w-5xl items-center gap-6 px-5 pb-10 pt-8 md:grid-cols-[1.1fr_1fr] md:gap-12 md:py-16">
-          <ProductImage label={sku.name} tone={toneFor(sku.id)} className="rise-in h-auto w-full max-w-md justify-self-center" />
+        <div className="mx-auto grid max-w-5xl items-center gap-4 px-5 pb-8 pt-5 md:grid-cols-[1.1fr_1fr] md:gap-12 md:py-16">
+          <ProductImage label={sku.name} tone={toneFor(sku.id)} className="rise-in h-auto w-full max-w-48 justify-self-center md:max-w-md" />
           <header className="flex flex-col items-start gap-3">
             <LogoSlot />
             <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">{sku.name}</h1>
@@ -49,6 +49,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <span className="rounded-full bg-cocoa-raised px-3 py-1 ring-1 ring-inset ring-cocoa-line">{sku.variety}</span>
               <span className="rounded-full bg-cocoa-raised px-3 py-1 ring-1 ring-inset ring-cocoa-line">{sku.format}</span>
             </p>
+            {/* Plain <a>, never next/link: no prefetch, so no fake feedback-page views (ADR 0003, decision 4). */}
+            <a
+              href={feedbackHref}
+              className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-cream px-5 py-3 text-base font-semibold text-cocoa transition-colors hover:bg-cream-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel"
+            >
+              <MessageSquareHeart aria-hidden className="h-5 w-5 text-caramel-deep" />
+              Give feedback
+            </a>
           </header>
         </div>
       </section>
@@ -84,14 +92,6 @@ export default async function ProductPage({ params, searchParams }: Props) {
         </div>
 
         <div className="flex flex-col gap-4">
-          {/* Plain <a>, never next/link: no prefetch, so no fake feedback-page views (ADR 0003, decision 4). */}
-          <a
-            href={feedbackHref}
-            className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-cocoa px-5 py-3 text-base font-semibold text-cream transition-colors hover:bg-cocoa-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel"
-          >
-            <MessageSquareHeart aria-hidden className="h-5 w-5 text-caramel" />
-            Give feedback
-          </a>
           {links.shop ? (
             <BrandLink href={links.shop} label="Shop" note="Opens fairafric's own shop." highlight={intentShop} />
           ) : (
