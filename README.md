@@ -4,6 +4,8 @@ A clickable sales demo: a QR code on the pack opens a product page, every scan a
 
 > Status (2026-12-03): slices 0 to 8, 10, 11, 13 and 14 are built. Pilot companies (ADR 0015) are built; see [Pilot companies](#pilot-companies-set-up-a-company-in-5-minutes).
 
+> Course showcase: a slide deck about this project runs at `/showcase`, with a live scan demo built in. How to present, run and test it: [docs/showcase/README.md](docs/showcase/README.md).
+
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind · Supabase Postgres (separate demo project, EU) · Vercel (region `dub1`) · Playwright for all tests.
