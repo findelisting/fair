@@ -72,8 +72,10 @@ begin
 end; $$;
 
 -- Locked down: only the server may call it.
-revoke all on function public.record_scan(...) from public, anon, authenticated;
-grant execute on function public.record_scan(...) to service_role;`,
+revoke all on function public.record_scan(...)
+  from public, anon, authenticated;
+grant execute on function public.record_scan(...)
+  to service_role;`,
   },
   {
     title: 'Privacy by design: feedback never keeps contact details',

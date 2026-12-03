@@ -208,8 +208,8 @@ function ShopperSlide() {
           <li>No account, no cookie banner, nothing to install.</li>
         </ul>
       </div>
-      <Shot src={shopperPhone} alt="Product page for Dark 92% on a phone" className="w-44 md:w-52" />
-      <Shot src={feedbackPhone} alt="Filled-in feedback form on a phone" className="w-44 md:w-52" />
+      <Shot src={shopperPhone} alt="Product page for Dark 92% on a phone" className="max-h-[60dvh] w-auto md:max-w-52" />
+      <Shot src={feedbackPhone} alt="Filled-in feedback form on a phone" className="max-h-[66dvh] w-auto md:max-w-52" />
     </div>
   )
 }
@@ -227,8 +227,8 @@ function BrandSlide() {
         </ul>
       </div>
       <div className="flex flex-col gap-4">
-        <Shot src={dashboardShot} alt="Dashboard with scans, feedback and website cards" />
-        <Shot src={agentShot} alt="Product agent answer with its sources" className="ml-auto w-4/5" />
+        <Shot src={dashboardShot} alt="Dashboard with scans, feedback and website cards" className="max-h-[36dvh] w-auto self-start" />
+        <Shot src={agentShot} alt="Product agent answer with its sources" className="max-h-[32dvh] w-auto self-end" />
       </div>
     </div>
   )

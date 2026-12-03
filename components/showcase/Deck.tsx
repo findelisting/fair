@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Maximize } from 'lucide-react'
 
 // Slide shell for /showcase. Slides are rendered on the server and passed in; this only shows one at a time.
@@ -47,6 +47,36 @@ export function Deck({ slides }: { slides: DeckSlide[] }) {
   }, [go, i, last])
 
   const slide = slides[i]
+  const sectionRef = useRef<HTMLElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  // Fit the slide to the screen: when the content is taller than the space (short laptop screens,
+  // projectors, browser zoom), shrink it with CSS zoom instead of cutting it off. Phones keep scrolling.
+  useLayoutEffect(() => {
+    const section = sectionRef.current
+    const content = contentRef.current
+    if (!section || !content) return
+    const fit = () => {
+      content.style.zoom = '1'
+      if (window.innerWidth < 768) return
+      const need = content.offsetHeight
+      const avail = section.clientHeight
+      if (need > avail) content.style.zoom = String(Math.max(0.5, (avail - 2) / need))
+    }
+    fit()
+    // Web fonts change line heights once they arrive.
+    void document.fonts?.ready.then(fit)
+    window.addEventListener('resize', fit)
+    // Images and the live counter change the height after the first paint.
+    content.addEventListener('load', fit, true)
+    const mo = new MutationObserver(fit)
+    mo.observe(content, { childList: true, subtree: true, characterData: true })
+    return () => {
+      window.removeEventListener('resize', fit)
+      content.removeEventListener('load', fit, true)
+      mo.disconnect()
+    }
+  }, [i])
 
   return (
     <div className="flex h-[calc(100dvh-2.25rem)] flex-col bg-night text-ivory [--focus-ring:var(--color-gold)]">
@@ -56,11 +86,14 @@ export function Deck({ slides }: { slides: DeckSlide[] }) {
 
       <section
         key={slide.id}
+        ref={sectionRef}
         aria-roledescription="slide"
         aria-label={`Slide ${i + 1} of ${slides.length}`}
-        className="rise-in flex min-h-0 flex-1 overflow-y-auto"
+        className="rise-in flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
-        <div className="mx-auto flex w-full max-w-6xl flex-col justify-center px-6 py-8 md:px-12">{slide.node}</div>
+        {/* my-auto centres the slide when it fits; when it does not, it starts at the top instead of
+            spilling over both edges, and offsetHeight is its true height for the fit below. */}
+        <div ref={contentRef} className="mx-auto my-auto flex w-full max-w-6xl shrink-0 flex-col px-6 py-8 md:px-12">{slide.node}</div>
       </section>
 
       <nav aria-label="Slides" className="flex items-center gap-3 border-t border-night-raised px-4 py-2 text-sm text-mist">
