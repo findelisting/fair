@@ -6,12 +6,16 @@ import { DemoButton } from '@/components/DemoButton'
 import { brandLinksFor } from '@/lib/brandLinks'
 import { skuById } from '@/lib/catalog'
 import { cleanParams, linkQuery } from '@/lib/params'
+import { PilotThanks } from '@/components/pilot/PilotPages'
+import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
 
 // Thank-you page after feedback. Not counted as a page view (spec section 3.4).
 // Offers the next step (shop, story) instead of a dead end (ADR 0011).
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: 'Thank you | fairafric demo' }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await hostCompanyId()) ? 'Thank you' : 'Thank you | fairafric demo' }
+}
 
 type Props = {
   params: Promise<{ sku: string }>
@@ -19,6 +23,11 @@ type Props = {
 }
 
 export default async function ThanksPage({ params, searchParams }: Props) {
+  if (await hostCompanyId()) {
+    const found = await hostPilotSku((await params).sku)
+    if (!found) notFound()
+    return <PilotThanks company={found.company} sku={found.sku} />
+  }
   const sku = skuById((await params).sku)
   if (!sku) notFound()
   const p = cleanParams(await searchParams)

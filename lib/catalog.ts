@@ -15,6 +15,9 @@ export interface CodeTarget {
   collection_id: string | null
   campaign_id: string
   market: string
+  /** From record_scan() (ADR 0015): the code's company and whether it is a pilot. Absent in the static fallback. */
+  company_id?: string | null
+  company_kind?: 'demo' | 'pilot' | null
 }
 
 export interface SeedPayload {

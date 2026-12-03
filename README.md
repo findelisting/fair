@@ -2,7 +2,7 @@
 
 A clickable sales demo: a QR code on the pack opens a product page, every scan and feedback answer is recorded per SKU, campaign and market, and a dashboard with a product agent shows what the data says. It is a prototype for a sales conversation, not production software. Scope: [SPEC.md](SPEC.md). Plan: [BUILD_PLAN.md](BUILD_PLAN.md). Decisions: [docs/adr](docs/adr).
 
-> Status (2026-11-26): slices 0 to 8, 10 and 11 are built. Slice 12 (launch and dry run) is done together with the team.
+> Status (2026-12-03): slices 0 to 8, 10, 11, 13 and 14 are built. Pilot companies (ADR 0015) are built; see [Pilot companies](#pilot-companies-set-up-a-company-in-5-minutes).
 
 ## Stack
 
@@ -104,3 +104,57 @@ Slice 10 hardening checks (banner, noindex, no cookies, no third-party requests,
 6. Print the QR sheet from the deployed URL and scan each code with a phone.
 
 Full steps: BUILD_PLAN.md slice 12. Demo flow: [DEMO_SCRIPT.md](DEMO_SCRIPT.md). Criteria: [ACCEPTANCE.md](ACCEPTANCE.md).
+
+## Pilot companies: set up a company in 5 minutes
+
+The same app also runs free pilots for other companies (ADR [0015](docs/adr/0015-pilot-companies.md)). Each company gets `<slug>.thefinde.com`, real QR codes, a Finde product page with a feedback form, and a dashboard with **real data only**. fairafric stays the only company with synthetic data. Same repo, same Vercel project, same Supabase project.
+
+### One-time setup
+
+1. Apply the migrations: `npm run db:push`. This creates the `companies` table, the `clicks` table and the public storage bucket `pilot-images` (JPEG, PNG, WebP, at most 2 MB).
+2. Run `npm run check:companies`. It runs 10 checks inside one transaction and rolls it back, so it is safe at any time, also during a live demo.
+3. In Vercel, attach the wildcard domain `*.thefinde.com` to the demo project, or add each company subdomain one by one (step 4 below does this for you when the token is set).
+4. Set these extra variables in Vercel **production** (and in `.env.local` if you want the same behaviour locally):
+
+| Variable | What it is | If missing |
+|---|---|---|
+| `VERCEL_TOKEN` | Vercel access token with access to the demo project | The company page shows the subdomain to add by hand in Vercel |
+| `VERCEL_PROJECT_ID` | ID of the demo Vercel project | Same as above |
+| `VERCEL_TEAM_ID` | Team ID, only when the project belongs to a team | Calls go to the personal account |
+| `PILOT_DOMAINS` | Pilot domains, comma-separated. The first one is used for new subdomains and QR codes | `thefinde.com` |
+| `PILOT_CONTACT_EMAIL` | Address for the "Request a connector" button on the Connected tab | The tab tells the company to ask their Finde contact |
+
+`DEMO_SESSION_SECRET` also encrypts the dashboard links, so the admin page can show them again. Changing it makes stored links unreadable: use **Make a new link** on each company page afterwards.
+
+### Add a company
+
+1. Open `/admin` on the demo host (for example `https://fairafric-demo.thefindeapp.com/admin`) and sign in with the demo password.
+2. Click **New company** and fill in:
+   - Company name. The subdomain is made from it (at most 20 characters) and cannot be changed later.
+   - Website (a bare domain gets `https://`), country, brand colour, optional logo.
+   - One or more products: name, photo, optional size, optional product page link (defaults to the website), optional short text.
+3. Save. The app checks the text first, then uploads the photos, creates the company and its QR codes, makes the dashboard link and adds `<slug>.thefinde.com` to Vercel.
+4. On the company page:
+   - **Subdomain** shows the Vercel state. If it is not live yet, click **Add to Vercel**, or add the domain by hand when the Vercel variables are not set.
+   - **Dashboard link** is the private link `https://<slug>.thefinde.com/d/<token>`. Send it to the company. Anyone with the link can see the dashboard, and there is no password. **Make a new link** if the old one leaked; the old one stops working.
+   - **QR codes**: one per product, pointing to `https://<slug>.thefinde.com/r/<code>`. Print them or download the SVG.
+5. Scan one code with a phone. You should see the product page, and the scan on the dashboard within 10 seconds.
+
+Edit the company later from its page. **Pause** stops the codes recording (they show "code no longer active"); the dashboard keeps working. **Delete** removes the company, every scan, answer and click, its photos and its subdomain. It cannot be undone, and printed codes stop working.
+
+### What the shopper and the company see
+
+- Scan: `/r/<code>` stores the product, time, device type, language, country and city (from Vercel's geo headers). The IP address is never stored. Bots are kept out of the counts.
+- Product page: photo, name, short text, **Give feedback** and **Visit website**. The website click goes through `/o/<sku>`, is counted, and adds `utm_source=finde&utm_medium=qr&utm_campaign=<campaign>&utm_content=<sku>`, so the company's own analytics show Finde traffic without setup.
+- Feedback: stars 1 to 5 and an optional comment. No name or contact fields; emails, links and long numbers in comments are replaced by `[removed]`.
+- Dashboard tabs: Overview, QR data, Connected, Agent (answers from 20 scans, with sources), Ideas (labelled "Hypothesis, not validated"), Sources. Every tab is empty until real data arrives.
+
+### Try it locally
+
+Subdomains of `localhost` work outside production. Run `npm run dev`, create a company at `http://localhost:3000/admin`, then open `http://<slug>.localhost:3000`. The company page links to the local address.
+
+### Safety
+
+- `npm run reset` and `npm run seed` touch only fairafric rows once pilot data exists. Pilot data is never reset by these scripts.
+- A company's dashboard link opens only that company's data. Pilot products answer 404 on the demo host, and fairafric products answer 404 on pilot hosts.
+- Tests: `tests/unit/companyConfig.spec.ts`, `pilotHost.spec.ts`, `pilotStats.spec.ts`, `utm.spec.ts`, `tests/e2e/pilot.spec.ts`, `tests/browser/admin.spec.ts`, `tests/browser/pilotShopper.spec.ts`.

@@ -3,10 +3,10 @@ import { Star } from 'lucide-react'
 // Five radio buttons styled as stars. Pure HTML and CSS: works without JavaScript, by keyboard
 // (Tab into the group, arrow keys to move) and with a screen reader ("1 star" ... "5 stars").
 // The chosen star and every star before it are filled, using CSS :has().
-export function RatingInput({ defaultValue, error }: { defaultValue?: string; error?: string }) {
+export function RatingInput({ defaultValue, error, question = "How do you rate this chocolate?" }: { defaultValue?: string; error?: string; question?: string }) {
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={error ? 'rating-error' : undefined}>
-      <legend className="mb-2 text-base font-semibold">How do you rate this chocolate?</legend>
+      <legend className="mb-2 text-base font-semibold">{question}</legend>
       <div className="flex gap-1">
         {[1, 2, 3, 4, 5].map((n) => {
           const label = n === 1 ? '1 star' : `${n} stars`

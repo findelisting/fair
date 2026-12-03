@@ -13,6 +13,8 @@ const DB: Record<string, CodeTarget> = {
   'fb-d92': { status: 'active', target_type: 'feedback', sku_id: 'dark-92', collection_id: null, campaign_id: 'shelf-q4-2026', market: 'AT' },
   'shop-1': { status: 'active', target_type: 'shop', sku_id: 'creamy-oat', collection_id: null, campaign_id: 'wrapper-2026', market: 'DE' },
   'vc-de': { status: 'active', target_type: 'collection', sku_id: null, collection_id: 'vegan-creamy', campaign_id: 'influencer-q4-2026', market: 'DE' },
+  'acme-bar': { status: 'active', target_type: 'product', sku_id: 'acme-bar', collection_id: null, campaign_id: 'acme-pilot', market: 'GH', company_id: 'acme', company_kind: 'pilot' },
+  'acme-off': { status: 'inactive', target_type: 'product', sku_id: 'acme-off', collection_id: null, campaign_id: 'acme-pilot', market: 'GH', company_id: 'acme', company_kind: 'pilot' },
   'old-1': { status: 'inactive', target_type: 'product', sku_id: 'dark-92', collection_id: null, campaign_id: 'wrapper-2026', market: 'AT' },
 }
 
@@ -57,7 +59,7 @@ test('U-RD-1: active product code redirects with sku, campaign and market, and r
   expect(res.status).toBe(302)
   expect(location(res)).toBe('http://localhost:3000/p/dark-92?sku=dark-92&campaign=wrapper-2026&market=AT')
   expect(res.headers.get('x-finde-scan')).toBe('recorded')
-  expect(calls).toEqual([{ code: 'd92-at', record: true, device: 'mobile', language: 'de-at', isBot: false }])
+  expect(calls).toEqual([{ code: 'd92-at', record: true, device: 'mobile', language: 'de-at', isBot: false, country: null, city: null }])
 })
 
 test('U-RD-2: feedback, shop and collection targets', async () => {
@@ -237,4 +239,43 @@ test('U-RD-19: outside production, unknown hosts go to the canonical origin', ()
   expect(redirectOrigin('https://evil.example/r/x', undefined, { NODE_ENV: 'production' })).toBe(CANONICAL_ORIGIN)
   expect(redirectOrigin('http://localhost:3000/r/x', undefined, { NODE_ENV: 'production' })).toBe('http://localhost:3000')
   expect(redirectOrigin('http://192.168.1.20:3000/r/x', undefined, { NODE_ENV: 'development' })).toBe('http://192.168.1.20:3000')
+})
+
+// Pilot companies (ADR 0015, step 5).
+
+test('U-RD-P1: country and city come from the geo headers; never anything else', async () => {
+  const { handler, calls } = setup()
+  await handler(req('/r/d92-at', { 'x-vercel-ip-country': 'gh', 'x-vercel-ip-city': 'Kumasi%20Central', 'x-vercel-ip-latitude': '6.7' }), 'GET', 'd92-at')
+  expect(calls[0]).toMatchObject({ country: 'GH', city: 'Kumasi Central' })
+  expect(Object.keys(calls[0]).sort()).toEqual(['city', 'code', 'country', 'device', 'isBot', 'language', 'record'])
+})
+
+test('U-RD-P2: a pilot code opens its company subdomain, in production and in development', async () => {
+  const prod = setup({ env: { VERCEL_ENV: 'production' } })
+  const res = await prod.handler(req('/r/acme-bar'), 'GET', 'acme-bar')
+  expect(location(res)).toBe('https://acme.thefinde.com/p/acme-bar?sku=acme-bar&campaign=acme-pilot&market=GH')
+  const dev = setup()
+  expect(location(await dev.handler(req('/r/acme-bar'), 'GET', 'acme-bar'))).toBe(
+    'http://acme.localhost:3000/p/acme-bar?sku=acme-bar&campaign=acme-pilot&market=GH',
+  )
+})
+
+test('U-RD-P3: on a pilot host, unknown and paused codes stay on that host', async () => {
+  const prod = setup({ env: { VERCEL_ENV: 'production' } })
+  const unknown = await prod.handler(req('/r/nope-123', { host: 'acme.thefinde.com' }), 'GET', 'nope-123')
+  expect(location(unknown)).toBe('https://acme.thefinde.com/code-inactive')
+  const off = await prod.handler(req('/r/acme-off', { host: 'acme.thefinde.com' }), 'GET', 'acme-off')
+  expect(location(off)).toBe('https://acme.thefinde.com/code-inactive')
+})
+
+test('U-RD-P4: a slow database does not send a pilot scan to "code inactive": it waits', async () => {
+  const { handler } = setup({
+    budgetMs: 20,
+    recordScan: async (input) => {
+      await sleep(80)
+      return DB[input.code] ?? null
+    },
+  })
+  const res = await handler(req('/r/acme-bar'), 'GET', 'acme-bar')
+  expect(location(res)).toBe('http://acme.localhost:3000/p/acme-bar?sku=acme-bar&campaign=acme-pilot&market=GH')
 })

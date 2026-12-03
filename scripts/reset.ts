@@ -1,4 +1,5 @@
-// npm run reset: deletes ALL demo data (live scans and live feedback included) and seeds again.
+// npm run reset: deletes ALL fairafric demo data (live scans and live feedback included) and seeds again.
+// Pilot companies' data is never touched (ADR 0015).
 // Runs as one database function call, so a failure leaves the old data in place.
 // Refuses to run unless SUPABASE_URL points at DEMO_SUPABASE_PROJECT_ID.
 import './env'

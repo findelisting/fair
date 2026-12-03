@@ -12,6 +12,8 @@ export async function recordScan(input: ScanInput, signal: AbortSignal): Promise
       p_device: input.device,
       p_language: input.language,
       p_is_bot: input.isBot,
+      p_country: input.country,
+      p_city: input.city,
     })
     .abortSignal(signal)
   if (error) throw new Error(`record_scan failed: ${error.code ?? ''} ${error.message}`.trim())

@@ -5,7 +5,8 @@
 
 import type { CodeTarget } from './catalog'
 import { clientAddress, type Limiter } from './rateLimit'
-import { deviceType, isBot, language, type DeviceType } from './ua'
+import { pilotDomains, pilotOrigin, pilotSlugFromHost } from './pilotHost'
+import { deviceType, isBot, language, scanGeo, type DeviceType } from './ua'
 
 export type { CodeTarget } from './catalog'
 
@@ -15,6 +16,9 @@ export interface ScanInput {
   device: DeviceType
   language: string | null
   isBot: boolean
+  /** Coarse location from the host's geo headers (ADR 0015). Never an IP address. */
+  country: string | null
+  city: string | null
 }
 
 type Env = Record<string, string | undefined>
@@ -90,11 +94,13 @@ export function createRedirectHandler(deps: RedirectDeps) {
   const hardLimitMs = deps.hardLimitMs ?? HARD_LIMIT_MS
 
   return async function handle(request: Request, method: 'GET' | 'HEAD', rawCode: string): Promise<Response> {
-    const origin = redirectOrigin(request.url, deps.siteUrl, env)
-    const respond = (path: string, outcome: ScanOutcome) =>
+    // A scan on a pilot company's host stays on that host, also for the "code inactive" page (ADR 0015).
+    const hostCompany = pilotSlugFromHost(request.headers.get('host') ?? new URL(request.url).host, pilotDomains(env))
+    const origin = hostCompany ? pilotOrigin(hostCompany, request.url, env) : redirectOrigin(request.url, deps.siteUrl, env)
+    const respond = (path: string, outcome: ScanOutcome, at = origin) =>
       new Response(null, {
         status: 302,
-        headers: { Location: new URL(path, origin).toString(), 'Cache-Control': 'no-store', 'X-Finde-Scan': outcome },
+        headers: { Location: new URL(path, at).toString(), 'Cache-Control': 'no-store', 'X-Finde-Scan': outcome },
       })
 
     const slug = (rawCode ?? '').toLowerCase()
@@ -116,6 +122,7 @@ export function createRedirectHandler(deps: RedirectDeps) {
       device: deviceType(ua),
       language: language(request.headers.get('accept-language')),
       isBot: bot,
+      ...scanGeo(request.headers),
     }
 
     const started = Date.now()
@@ -142,6 +149,19 @@ export function createRedirectHandler(deps: RedirectDeps) {
       return respond(targetPath(t), why)
     }
 
+    // Pilot codes are not in the static fallback: wait for the database (up to the hard limit) instead.
+    if (settled.kind === 'late' && !deps.fallback(slug)) {
+      const finished = await call.then(
+        (target) => ({ kind: 'ok' as const, target }),
+        (error: unknown) => ({ kind: 'error' as const, error }),
+      )
+      if (finished.kind === 'error') {
+        log(`[r] slug=${slug} reason=error ms=${Date.now() - started}: ${errorText(finished.error)}`)
+        return respond(INACTIVE_PATH, 'unknown')
+      }
+      return finish(finished.target)
+    }
+
     if (settled.kind === 'late') {
       log(`[r] slug=${slug} reason=late budget_ms=${budgetMs}; write handed to after()`)
       deps.schedule(() =>
@@ -158,10 +178,15 @@ export function createRedirectHandler(deps: RedirectDeps) {
       return fromFallback('fallback')
     }
 
-    const target = settled.target
-    if (!target) return respond(INACTIVE_PATH, 'unknown')
-    if (target.status !== 'active') return respond(INACTIVE_PATH, 'inactive')
-    return respond(targetPath(target), outcome)
+    return finish(settled.target)
+
+    function finish(target: CodeTarget | null): Response {
+      if (!target) return respond(INACTIVE_PATH, 'unknown')
+      // A pilot code always opens its own company's subdomain, whichever host it was scanned on.
+      const at = target.company_kind === 'pilot' && target.company_id ? pilotOrigin(target.company_id, request.url, env) : origin
+      if (target.status !== 'active') return respond(INACTIVE_PATH, 'inactive', at)
+      return respond(targetPath(target), outcome, at)
+    }
   }
 }
 

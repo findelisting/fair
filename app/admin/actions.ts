@@ -1,0 +1,64 @@
+'use server'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { SESSION_COOKIE, gateConfig, verifySession } from '@/lib/session'
+import { deleteCompany, loadCompany, renewDashboardLink, saveCompany, setActive } from '@/lib/pilotAdmin'
+import { addDomain } from '@/lib/vercelDomains'
+import { companyHost } from '@/lib/pilotAdmin'
+
+// Admin actions (ADR 0015, step 4). The proxy already keeps /admin behind the demo password;
+// each action checks the session again, because an action is its own POST endpoint.
+async function requireAdmin() {
+  const cfg = gateConfig()
+  const token = (await cookies()).get(SESSION_COOKIE)?.value
+  if (!cfg || !(await verifySession(token, cfg.secret))) redirect('/login?next=/admin')
+}
+
+const slugOf = (form: FormData) => {
+  const s = String(form.get('slug') ?? '')
+  if (!/^[a-z0-9][a-z0-9-]{1,19}$/.test(s)) throw new Error('bad company id')
+  return s
+}
+
+export type SaveState = { problems: Record<string, string> } | null
+
+export async function saveCompanyAction(_prev: SaveState, form: FormData): Promise<SaveState> {
+  await requireAdmin()
+  const r = await saveCompany(form)
+  if (!r.ok) return { problems: r.problems }
+  revalidatePath('/admin')
+  redirect(`/admin/${r.slug}`)
+}
+
+export async function renewLinkAction(form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  await renewDashboardLink(slug)
+  redirect(`/admin/${slug}?link=new`)
+}
+
+export async function setActiveAction(form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  await setActive(slug, form.get('active') === 'true')
+  redirect(`/admin/${slug}`)
+}
+
+export async function addDomainAction(form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  await addDomain(companyHost(slug))
+  redirect(`/admin/${slug}`)
+}
+
+export async function deleteCompanyAction(form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  const company = await loadCompany(slug)
+  if (!company) redirect('/admin')
+  if (String(form.get('confirm') ?? '').trim() !== company.id) redirect(`/admin/${slug}?delete=mismatch#danger`)
+  await deleteCompany(slug)
+  revalidatePath('/admin')
+  redirect('/admin?deleted=1')
+}

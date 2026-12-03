@@ -37,3 +37,22 @@ export function language(header: string | null | undefined): string | null {
   if (first === E2E_MARKER) return first
   return LANGUAGE_TAG.test(first) ? first : null
 }
+
+/**
+ * Country and city of a request from Vercel's geo headers (ADR 0015). Coarse location only: the IP address is
+ * never read here. Country: two capital letters or null. City: URL-decoded, control characters removed, at most 80.
+ */
+export function scanGeo(headers: Headers): { country: string | null; city: string | null } {
+  const c = headers.get('x-vercel-ip-country')?.trim().toUpperCase() ?? ''
+  let city: string | null = null
+  const raw = headers.get('x-vercel-ip-city')
+  if (raw) {
+    try {
+      city = decodeURIComponent(raw)
+    } catch {
+      city = null
+    }
+    city = city?.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80) || null
+  }
+  return { country: /^[A-Z]{2}$/.test(c) && c !== 'XX' ? c : null, city }
+}

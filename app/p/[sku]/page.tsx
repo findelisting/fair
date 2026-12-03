@@ -10,6 +10,8 @@ import { skuById } from '@/lib/catalog'
 import { storyFor } from '@/lib/productStory'
 import { cleanParams, linkQuery } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
+import { PilotProductPage } from '@/components/pilot/PilotPages'
+import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
 
 // Product page (ADR 0003). Content from the static catalogue; the page never waits for the database.
 // Shopper look: cocoa hero, cream body (design pass 2026-11-26).
@@ -21,11 +23,22 @@ type Props = {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await hostCompanyId()) {
+    const found = await hostPilotSku((await params).sku)
+    return { title: found ? `${found.sku.name} · ${found.company.name}` : 'Not found' }
+  }
   const sku = skuById((await params).sku)
   return { title: sku ? `${sku.name} | fairafric demo` : 'Not found' }
 }
 
 export default async function ProductPage({ params, searchParams }: Props) {
+  // Pilot company host (ADR 0015, step 5): the product comes from the database, for that company only.
+  if (await hostCompanyId()) {
+    const found = await hostPilotSku((await params).sku)
+    if (!found) notFound()
+    await trackPageView({ page: 'product', sku_id: found.sku.id, campaign_id: found.sku.campaign_id, market: found.sku.market })
+    return <PilotProductPage company={found.company} sku={found.sku} feedbackHref={`/f/${found.sku.id}`} />
+  }
   const sku = skuById((await params).sku)
   if (!sku || sku.status !== 'active') notFound()
   const sp = await searchParams

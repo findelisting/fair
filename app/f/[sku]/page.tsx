@@ -6,6 +6,9 @@ import { ProductImage, toneFor } from '@/components/ProductImage'
 import { skuById } from '@/lib/catalog'
 import { cleanParams } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
+import { PilotFeedbackForm } from '@/components/pilot/PilotFeedbackForm'
+import { PilotFeedbackShell } from '@/components/pilot/PilotPages'
+import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
 
 // Feedback page (ADR 0003). A fresh one-time token per render stops double submits (decision 7).
 export const dynamic = 'force-dynamic'
@@ -16,11 +19,26 @@ type Props = {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (await hostCompanyId()) {
+    const found = await hostPilotSku((await params).sku)
+    return { title: found ? `Feedback: ${found.sku.name} · ${found.company.name}` : 'Not found' }
+  }
   const sku = skuById((await params).sku)
   return { title: sku ? `Feedback: ${sku.name} | fairafric demo` : 'Not found' }
 }
 
 export default async function FeedbackPage({ params, searchParams }: Props) {
+  // Pilot company host (ADR 0015, step 5): stars and a comment.
+  if (await hostCompanyId()) {
+    const found = await hostPilotSku((await params).sku)
+    if (!found) notFound()
+    await trackPageView({ page: 'feedback', sku_id: found.sku.id, campaign_id: found.sku.campaign_id, market: found.sku.market })
+    return (
+      <PilotFeedbackShell company={found.company} sku={found.sku}>
+        <PilotFeedbackForm sku={found.sku.id} submissionId={crypto.randomUUID()} />
+      </PilotFeedbackShell>
+    )
+  }
   const sku = skuById((await params).sku)
   if (!sku || sku.status !== 'active') notFound()
   const p = cleanParams(await searchParams)

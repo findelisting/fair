@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { LogoSlot } from '@/components/LogoSlot'
 import { ProductImage, toneFor } from '@/components/ProductImage'
 import { collectionById, skusInCollection } from '@/lib/catalog'
+import { hostCompanyId } from '@/lib/pilotCompany'
 import { cleanParams, linkQuery } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
 
@@ -21,6 +22,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CollectionPage({ params, searchParams }: Props) {
+  // Pilot companies have no collections, and fairafric's must never show on their host (ADR 0015).
+  if (await hostCompanyId()) notFound()
   const collection = collectionById((await params).collection)
   if (!collection) notFound()
   const p = cleanParams(await searchParams)
