@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import { headers } from 'next/headers'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
   ArrowRight,
   Bot,
@@ -10,10 +10,13 @@ import {
   GitBranch,
   LayoutDashboard,
   MessageSquareHeart,
+  Plug,
   QrCode,
+  Search,
   ShieldCheck,
   Smartphone,
   Store,
+  Target,
   Triangle,
 } from 'lucide-react'
 import { Deck, type DeckSlide } from '@/components/showcase/Deck'
@@ -60,7 +63,8 @@ export default async function ShowcasePage() {
     { id: 'process', section: 'How it is built', node: <ProcessSlide /> },
     ...CODE_SNIPPETS.map((s, n) => ({ id: `code-${n + 1}`, section: `Code ${n + 1} of ${CODE_SNIPPETS.length}`, node: <CodeSlide snippet={s} /> })),
     { id: 'results', section: 'Results', node: <ResultsSlide /> },
-    { id: 'lessons', section: 'Results', node: <LessonsSlide /> },
+    { id: 'lessons', section: 'Lessons', node: <LessonsSlide /> },
+    { id: 'next', section: 'What comes next', node: <NextSlide /> },
     { id: 'end', section: 'Thank you', node: <EndSlide /> },
   ]
 
@@ -455,37 +459,125 @@ function ResultsSlide() {
 }
 
 function LessonsSlide() {
+  const lessons = [
+    ['Be specific about what you want', 'A vague request gets a vague build. Clear scope, real names and "done means…" saved the most time.'],
+    ['Build every slice for a real user', 'Each feature answers one person’s question, e.g. "Which wrapper gets scanned most in Austria?" for a marketing lead.'],
+    ['Decide, specify, test, then build', 'Every slice followed the same order. The example below is the QR redirect.'],
+    ['Always document', 'Decisions, specs and the demo script live in the repo, so anyone can pick the work up later.'],
+  ]
+  const chain = [
+    ['ADR', 'docs/adr/0002-qr-redirect-and-scan-log.md', 'Two options, one choice, and why'],
+    ['Spec', 'docs/specs/slice-2-qr-redirect.md', 'Exact behaviour and edge cases'],
+    ['Tests', 'tests/unit/redirect.spec.ts', 'Written from the spec, fail first'],
+    ['Code', 'lib/redirect.ts', 'Written until the tests pass'],
+  ]
   return (
-    <div className="grid gap-8 md:grid-cols-2">
-      <div>
-        <Kicker>Lessons learned</Kicker>
-        <ul className="mt-6 flex flex-col gap-4 text-lg">
-          <li>
-            <span className="text-gold">Write decisions down.</span> <span className="text-mist">ADRs made it easy to explain and revisit every choice.</span>
+    <div>
+      <Kicker>Lessons learned</Kicker>
+      <Heading>What this build taught me.</Heading>
+      <ol className="mt-8 grid gap-3 md:grid-cols-4">
+        {lessons.map(([t, d], n) => (
+          <li key={t} className="flex flex-col gap-2 rounded-2xl bg-night-raised p-5">
+            <span className="font-display text-3xl font-extrabold text-gold">{n + 1}</span>
+            <p className="font-display text-lg font-bold leading-snug">{t}</p>
+            <p className="text-sm text-mist">{d}</p>
           </li>
-          <li>
-            <span className="text-gold">Plan for the slow path.</span>{' '}
-            <span className="text-mist">A shopper should never wait because the database is slow.</span>
-          </li>
-          <li>
-            <span className="text-gold">Privacy is a design choice.</span>{' '}
-            <span className="text-mist">If you never collect it, you never have to protect it.</span>
-          </li>
-          <li>
-            <span className="text-gold">Label what is fake.</span> <span className="text-mist">Honest demos build more trust than polished ones.</span>
-          </li>
-        </ul>
+        ))}
+      </ol>
+      <div className="mt-6 rounded-2xl border border-dashed border-mist/30 p-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold">Lesson 3 in practice · slice 2, the QR redirect</p>
+        <ol className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] md:items-center">
+          {chain.map(([step, file, what], n) => (
+            <Fragment key={step}>
+              <li className="flex flex-col gap-1">
+                <p className="font-display text-lg font-bold">{step}</p>
+                <p className="break-all font-mono text-xs text-gold">{file}</p>
+                <p className="text-sm text-mist">{what}</p>
+              </li>
+              {n < chain.length - 1 && (
+                <li aria-hidden className="hidden md:block">
+                  <ArrowRight className="h-5 w-5 text-gold" />
+                </li>
+              )}
+            </Fragment>
+          ))}
+        </ol>
       </div>
-      <div>
-        <Kicker>What comes next</Kicker>
-        <ul className="mt-6 flex flex-col gap-4 text-lg text-mist">
-          <li>Pilot: each company gets its own subdomain, codes and dashboard link.</li>
-          <li>Brand logo inside the QR code.</li>
-          <li>Real website analytics instead of synthetic numbers.</li>
-          <li>
-            &ldquo;Product as an Agent&rdquo;: the product itself answers shoppers&apos; questions. <span className="text-gold">(future idea)</span>
-          </li>
-        </ul>
+      <p className="mt-5 text-sm text-mist">
+        Also learned: plan for the slow path (a shopper never waits for the database), privacy is a design choice, and label what is synthetic.
+      </p>
+    </div>
+  )
+}
+
+function NextSlide() {
+  const tracks = [
+    {
+      icon: <Search className="h-6 w-6" />,
+      title: 'Research',
+      items: [
+        'Competitor and market research per product, refreshed on a schedule',
+        'Every finding keeps its source link and date',
+        'Short snippets inside the dashboard, not long reports',
+      ],
+    },
+    {
+      icon: <Bot className="h-6 w-6" />,
+      title: 'AI capabilities',
+      items: [
+        'Agent answers any question over the data, not only prepared ones',
+        'Still shows its sources and says when data is missing',
+        '"Product as an Agent": the product answers shoppers on scan',
+      ],
+    },
+    {
+      icon: <Plug className="h-6 w-6" />,
+      title: 'More data sources',
+      items: [
+        'Real website analytics instead of synthetic numbers',
+        'Online shop orders and retailer sell-out data',
+        'Reviews and social mentions, linked to the right product',
+      ],
+    },
+    {
+      icon: <Target className="h-6 w-6" />,
+      title: 'Clearer use cases',
+      items: [
+        'One view per role: marketing, packaging, sales, product',
+        'Each view opens with that role’s top three questions',
+        'Suggestions marked as hypotheses until tested',
+      ],
+    },
+  ]
+  return (
+    <div>
+      <Kicker>What comes next</Kicker>
+      <Heading>Where the build goes from here.</Heading>
+      <div className="mt-8 grid gap-4 md:grid-cols-4">
+        {tracks.map((t) => (
+          <div key={t.title} className="flex flex-col gap-3 rounded-2xl bg-night-raised p-5">
+            <span className="text-gold">{t.icon}</span>
+            <h3 className="font-display text-xl font-bold">{t.title}</h3>
+            <ul className="flex flex-col gap-2 text-sm text-mist">
+              {t.items.map((it) => (
+                <li key={it} className="flex gap-2">
+                  <span className="text-gold" aria-hidden>
+                    ›
+                  </span>
+                  {it}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-2 text-sm text-mist">
+        <span className="font-semibold text-ivory">Smaller next steps:</span>
+        {['Run the pilot with first companies', 'Brand logo inside the QR code', 'German language option', 'Weekly email summary per brand'].map((b) => (
+          <span key={b} className="rounded-full bg-night-raised px-3 py-1">
+            {b}
+          </span>
+        ))}
       </div>
     </div>
   )
