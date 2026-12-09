@@ -12,6 +12,7 @@ import { cleanParams, linkQuery } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
 import { PilotProductPage } from '@/components/pilot/PilotPages'
 import { ScanFlow } from '@/components/pilot/ScanFlow'
+import { videoEmbedUrl } from '@/lib/videoEmbed'
 import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
 
 // Product page (ADR 0003). Content from the static catalogue; the page never waits for the database.
@@ -51,6 +52,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             logo: company.logo_path,
             steps: company.flow_steps,
             hasVideo: !!company.video_url,
+            videoEmbed: videoEmbedUrl(company.video_url),
           }}
           sku={{
             id: sku.id, name: sku.name, format: sku.format, description: sku.description,

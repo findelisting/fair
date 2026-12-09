@@ -41,7 +41,7 @@ export interface FormInitial {
 const STEP_TEXT: Record<FlowStep, [string, string]> = {
   story: ['Product story', 'Photo, name and short text of the product.'],
   rate: ['Stars and comment', 'Stars pop up; a comment box follows that people can skip.'],
-  video: ['Video', 'A button to the video link below. Opens on their own channel; nothing is hosted here.'],
+  video: ['Video', 'YouTube and Vimeo links play inside the page after a tap. Other links open in a new tab.'],
   shop: ['Website or shop', 'A button to the product page on their website.'],
 }
 

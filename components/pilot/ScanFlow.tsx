@@ -19,6 +19,8 @@ export interface FlowCompany {
   logo: string | null
   steps: FlowStep[]
   hasVideo: boolean
+  /** Player address for YouTube or Vimeo (lib/videoEmbed.ts), or null: then the video opens in a new tab. */
+  videoEmbed: string | null
 }
 
 export interface FlowSku {
@@ -349,33 +351,64 @@ function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
 }
 
 function VideoCard({ sku, company, heading, onNext }: { sku: FlowSku; company: FlowCompany; heading: HeadingRef; onNext: () => void }) {
+  // YouTube and Vimeo play here, in the card, so "Next" carries on. The player loads only after a tap;
+  // until then nothing is fetched from the video site. Other links open in a new tab via /v/<sku>.
+  const [playing, setPlaying] = useState(false)
+  const embed = company.videoEmbed
+  const play = () => {
+    setPlaying(true)
+    fetch(`/v/${sku.id}`, { method: 'POST', keepalive: true }).catch(() => {})
+  }
+  const poster = (
+    <>
+      {sku.image && (
+        // eslint-disable-next-line @next/next/no-img-element -- storage URL, decorative
+        <img src={sku.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-500 group-hover:scale-105" />
+      )}
+      <span className="flow-pulse relative flex h-20 w-20 items-center justify-center rounded-full bg-[var(--company)] text-white shadow-lg">
+        <Play aria-hidden className="ml-1 h-9 w-9 fill-white" />
+      </span>
+      <span className="sr-only">Play the video from {company.name}</span>
+    </>
+  )
+  const frame = 'flow-pop group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl bg-ink shadow-sm'
   return (
     <div className="flex flex-1 flex-col gap-5">
-      <a
-        href={`/v/${sku.id}`}
-        target="_blank"
-        rel="noopener"
-        data-testid="flow-video-link"
-        className="flow-pop group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl bg-ink shadow-sm"
-      >
-        {sku.image && (
-          // eslint-disable-next-line @next/next/no-img-element -- storage URL, decorative
-          <img src={sku.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-500 group-hover:scale-105" />
-        )}
-        <span className="flow-pulse relative flex h-20 w-20 items-center justify-center rounded-full bg-[var(--company)] text-white shadow-lg">
-          <Play aria-hidden className="ml-1 h-9 w-9 fill-white" />
-        </span>
-        <span className="sr-only">Watch the video from {company.name}</span>
-      </a>
+      {embed && playing ? (
+        <div className={frame}>
+          <iframe
+            src={embed}
+            title={`Video from ${company.name}`}
+            data-testid="flow-video-player"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            className="absolute inset-0 h-full w-full border-0"
+          />
+        </div>
+      ) : embed ? (
+        <button type="button" onClick={play} data-testid="flow-video-play" className={frame}>{poster}</button>
+      ) : (
+        <a href={`/v/${sku.id}`} target="_blank" rel="noopener" data-testid="flow-video-link" className={frame}>{poster}</a>
+      )}
       <div className="flow-rise flex flex-col gap-2">
         <h2 ref={heading} tabIndex={-1} className={h2}>Watch our story</h2>
-        <p className="text-ink-secondary">See how {company.name} makes {sku.name}. The video opens on their own channel.</p>
+        <p className="text-ink-secondary">
+          See how {company.name} makes {sku.name}.{embed ? '' : ' The video opens on their own channel.'}
+        </p>
       </div>
       <div className="mt-auto flex flex-col gap-2 pt-4">
-        <a href={`/v/${sku.id}`} target="_blank" rel="noopener" className={primary}>
-          <Play aria-hidden className="h-5 w-5" /> Watch the video
-        </a>
-        <button type="button" onClick={onNext} className={secondary} data-testid="flow-next">Next</button>
+        {embed ? (
+          !playing && (
+            <button type="button" onClick={play} className={primary}>
+              <Play aria-hidden className="h-5 w-5" /> Play the video
+            </button>
+          )
+        ) : (
+          <a href={`/v/${sku.id}`} target="_blank" rel="noopener" className={primary}>
+            <Play aria-hidden className="h-5 w-5" /> Watch the video
+          </a>
+        )}
+        <button type="button" onClick={onNext} className={playing ? primary : secondary} data-testid="flow-next">Next</button>
       </div>
     </div>
   )

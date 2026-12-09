@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 // Security headers for every response. Adapted from the Finde frontend (lib/securityHeaders.ts),
 // with two changes:
-// - No frame or media sources: the demo embeds no video and no third-party content.
+// - Frames only from the YouTube (privacy-enhanced) and Vimeo players: a pilot company's video plays
+//   inside the scan flow, and only after the shopper taps play (lib/videoEmbed.ts EMBED_ORIGINS).
+//   No media sources: nothing is hosted here.
 // - The browser never talks to Supabase (all data access is server-side), so connect-src is 'self'.
 //
 // The full CSP is enforced. Next.js injects inline bootstrap scripts, so script-src needs
@@ -29,7 +31,7 @@ const csp = [
   `img-src 'self' data: blob:${storageOrigin ? ` ${storageOrigin}` : ""}`,
   "font-src 'self' data:",
   `connect-src 'self'${isDev ? " ws:" : ""}`,
-  "frame-src 'none'",
+  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
   "media-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",

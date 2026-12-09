@@ -93,7 +93,16 @@ The user asked for a form instead of a file and a command. Decisions 12, 13, 15 
   - `companies.flow_steps` (default: all four steps) and `companies.video_url`.
   - Both are set in the admin form under "Scan experience".
   - A step without its data drops out: no video link means no video card.
-- The video is never hosted or embedded. `/v/<sku>` counts a click (`clicks.target = 'video'`) and redirects to the company's link, with the same bot and rate rules as `/o/<sku>`. The dashboard counts video clicks apart from website clicks.
+- Video, revised the same day at the user's request, because leaving for YouTube broke the flow:
+  - YouTube and Vimeo links play inside the video card, so "Next" carries on. `lib/videoEmbed.ts` turns the link into a player address.
+  - The player loads only after the shopper taps play. Before that, the card shows the product photo and nothing is fetched from the video site.
+  - YouTube plays from `youtube-nocookie.com`, and Vimeo with `dnt=1`.
+  - The CSP `frame-src` allows only those two player origins. `frame-ancestors 'none'` stays.
+  - A play is counted by a same-origin `POST /v/<sku>` (`clicks.target = 'video'`).
+  - Any other link opens in a new tab through `GET /v/<sku>`, which counts and redirects with the same bot and rate rules as `/o/<sku>`.
+  - Nothing is hosted here.
+  - This departs from the fairafric demo scope (no embedding there): the fairafric pages embed nothing.
+- The dashboard counts video clicks apart from website clicks.
 - The rating posts to the existing `submitPilotFeedback`. The form field `stay=1` returns `{ status: 'saved' }` instead of the thank-you redirect, so the flow continues in place.
 - Without JavaScript, a `<noscript>` block hides the flow and shows the old product page. Its feedback link goes to `/f/<sku>`, which still works without JavaScript.
 - With `prefers-reduced-motion`, every animation is switched off (the `.flow-*` classes in `app/globals.css`). Each element is styled in its final state, so nothing is hidden.

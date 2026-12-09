@@ -176,3 +176,23 @@ test('B-SH-10: only "rate" switched on: no story, video or shop card, and /v ans
   await expect(page.getByTestId('flow-end')).toContainText('Thanks for scanning')
   expect((await request.get(`/v/${SKU}`, { headers: { host: new URL(pilotOrigin(baseURL!)).host }, maxRedirects: 0 })).status()).toBe(404)
 })
+
+test('B-SH-11: a YouTube link plays inside the card after a tap, counts a play, and Next carries on', async ({ page, baseURL }) => {
+  await testDb().from('companies').update({ video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', flow_steps: ['video', 'shop'] }).eq('id', CO)
+  const before = (await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('company_id', CO).eq('target', 'video')).count ?? 0
+  const thirdParty: string[] = []
+  page.on('request', (r) => { if (!r.url().startsWith(pilotOrigin(baseURL!))) thirdParty.push(r.url()) })
+  await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
+  await page.getByTestId('flow-intro').click()
+  await expect(page.getByTestId('flow-video-play')).toBeVisible()
+  expect(thirdParty.filter((u) => /youtube|ytimg|google/.test(u))).toEqual([])
+
+  await page.getByTestId('flow-video-play').click()
+  await expect(page.getByTestId('flow-video-player')).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/)
+  await expect(page).toHaveURL(new RegExp(`/p/${SKU}$`))
+  await expect.poll(async () => (await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('company_id', CO).eq('target', 'video')).count).toBe(before + 1)
+
+  await page.getByTestId('flow-next').click()
+  await expect(page.getByTestId('pilot-website-link')).toBeVisible()
+  await expect(page.getByTestId('flow-video-player')).toHaveCount(0)
+})

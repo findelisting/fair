@@ -13,8 +13,21 @@ test('H-5: no video files in the repo', () => {
   expect(tracked.filter((f) => /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(f))).toEqual([])
 })
 
-test('H-5: no <video> or <iframe> in the app', () => {
-  expect(appSource.filter((f) => /<(video|iframe)\b/i.test(read(f)))).toEqual([])
+// One exception (ADR 0015, addendum 2026-12-09): the pilot scan flow's video card frames a YouTube or
+// Vimeo player after a tap. The fairafric demo pages still embed nothing.
+const PLAYER_CARD = 'components/pilot/ScanFlow.tsx'
+
+test('H-5: no <video>, and no <iframe> outside the pilot video card', () => {
+  expect(appSource.filter((f) => /<video\b/i.test(read(f)))).toEqual([])
+  expect(appSource.filter((f) => f !== PLAYER_CARD && /<iframe\b/i.test(read(f)))).toEqual([])
+  expect(read(PLAYER_CARD).match(/<iframe\b/gi)).toHaveLength(1)
+})
+
+test('H-5: the CSP frames only the two video players, and nothing may frame the app', () => {
+  const config = read('next.config.ts')
+  expect(config).toContain(`"frame-src https://www.youtube-nocookie.com https://player.vimeo.com"`)
+  expect(config).toContain(`"frame-ancestors 'none'"`)
+  expect(config).toContain(`"media-src 'none'"`)
 })
 
 test('H-7: no claim words in app text (the banned list itself excepted)', () => {
