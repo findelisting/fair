@@ -11,6 +11,7 @@ import { storyFor } from '@/lib/productStory'
 import { cleanParams, linkQuery } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
 import { PilotProductPage } from '@/components/pilot/PilotPages'
+import { ScanFlow } from '@/components/pilot/ScanFlow'
 import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
 
 // Product page (ADR 0003). Content from the static catalogue; the page never waits for the database.
@@ -37,7 +38,31 @@ export default async function ProductPage({ params, searchParams }: Props) {
     const found = await hostPilotSku((await params).sku)
     if (!found) notFound()
     await trackPageView({ page: 'product', sku_id: found.sku.id, campaign_id: found.sku.campaign_id, market: found.sku.market })
-    return <PilotProductPage company={found.company} sku={found.sku} feedbackHref={`/f/${found.sku.id}`} />
+    const { company, sku } = found
+    // Guided scan flow (ADR 0015 addendum 2026-12-09). Without JavaScript the plain product page shows instead,
+    // and its feedback link goes to the /f/<sku> form, which works without JavaScript.
+    return (
+      <>
+        <ScanFlow
+          submissionId={crypto.randomUUID()}
+          company={{
+            name: company.name,
+            brandColor: company.brand_color ?? '#0F6E56',
+            logo: company.logo_path,
+            steps: company.flow_steps,
+            hasVideo: !!company.video_url,
+          }}
+          sku={{
+            id: sku.id, name: sku.name, format: sku.format, description: sku.description,
+            image: sku.image_path, link: sku.link ?? company.website,
+          }}
+        />
+        <noscript>
+          <style>{'.scan-flow{display:none}'}</style>
+          <PilotProductPage company={company} sku={sku} feedbackHref={`/f/${sku.id}`} />
+        </noscript>
+      </>
+    )
   }
   const sku = skuById((await params).sku)
   if (!sku || sku.status !== 'active') notFound()

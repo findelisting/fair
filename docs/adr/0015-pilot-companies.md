@@ -76,3 +76,26 @@ The user asked for a form instead of a file and a command. Decisions 12, 13, 15 
 - Ideas: empty until there is data. Rules: a product with at least 3 ratings and an average below 3.5 or at or above 4.5, and fewer than 10% feedback answers per scan from 20 scans. Each idea is labelled "Hypothesis, not validated" and states its basis.
 - Sources: row count and last update per table.
 - Tests: `tests/unit/pilotStats.spec.ts` (PS-1 to PS-4); `tests/browser/pilotShopper.spec.ts` B-SH-4 checks the dashboard after a real scan, feedback and click.
+
+## Addendum 2026-12-09: guided scan flow
+
+**Context.** The pilot product page was static: a photo and two buttons. A scan is the brand's first moment with a shopper, and it should feel alive.
+
+**Decision.**
+- `/p/<sku>` on a pilot host renders `components/pilot/ScanFlow.tsx`. It opens with an animated intro: the logo, a ring in the brand colour, and "Thanks for choosing <product>". The intro moves on by itself after about 2.6 s, or sooner on a tap.
+- Next comes one card per step the company switched on, in a fixed order:
+  - story: photo, name and text;
+  - rate: stars pop in, then an optional comment box with "Skip comment, send stars";
+  - video: a link to the company's own video;
+  - shop: the website or product page.
+- A closing card ends the flow. A progress bar, Back and Skip appear on every card.
+- New columns, from migration `20261209120000_pilot_flow.sql`:
+  - `companies.flow_steps` (default: all four steps) and `companies.video_url`.
+  - Both are set in the admin form under "Scan experience".
+  - A step without its data drops out: no video link means no video card.
+- The video is never hosted or embedded. `/v/<sku>` counts a click (`clicks.target = 'video'`) and redirects to the company's link, with the same bot and rate rules as `/o/<sku>`. The dashboard counts video clicks apart from website clicks.
+- The rating posts to the existing `submitPilotFeedback`. The form field `stay=1` returns `{ status: 'saved' }` instead of the thank-you redirect, so the flow continues in place.
+- Without JavaScript, a `<noscript>` block hides the flow and shows the old product page. Its feedback link goes to `/f/<sku>`, which still works without JavaScript.
+- With `prefers-reduced-motion`, every animation is switched off (the `.flow-*` classes in `app/globals.css`). Each element is styled in its final state, so nothing is hidden.
+
+**Consequence.** Ratings given inside the flow do not record a "feedback" page view, because `/f/<sku>` is not opened. The dashboard's feedback-page views therefore count only the no-JavaScript path.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { dashboardUrl, httpsUrl, parseCompanyInput, productIdFor, slugify, toCompanyPayload, type CompanyInput, type RawCompany } from '../../lib/companyConfig'
+import { DEFAULT_FLOW_STEPS, cleanFlowSteps, dashboardUrl, httpsUrl, parseCompanyInput, productIdFor, slugify, toCompanyPayload, type CompanyInput, type RawCompany } from '../../lib/companyConfig'
 
 const valid = (): RawCompany => ({
   slug: '',
@@ -92,4 +92,20 @@ test('CO-9: payload: one code per product, prefixed with the company, opening th
 
 test('CO-10: dashboard link', () => {
   expect(dashboardUrl('thefinde.com', 'acme', 'tok')).toBe('https://acme.thefinde.com/d/tok')
+})
+
+test('CO-11: scan flow steps: known steps only, fixed order; default when the form sends none', () => {
+  expect(ok(valid()).flowSteps).toEqual(DEFAULT_FLOW_STEPS)
+  expect(ok({ ...valid(), flowSteps: ['shop', 'rate', 'rate', 'hack'] }).flowSteps).toEqual(['rate', 'shop'])
+  expect(ok({ ...valid(), flowSteps: [] }).flowSteps).toEqual([])
+  expect(cleanFlowSteps('rate')).toEqual([])
+})
+
+test('CO-12: video link must be https; empty means no video', () => {
+  expect(ok(valid()).videoUrl).toBeNull()
+  expect(ok({ ...valid(), videoUrl: 'youtube.com/watch?v=abc' }).videoUrl).toBe('https://youtube.com/watch?v=abc')
+  expect(problems({ ...valid(), videoUrl: 'http://youtube.com/x' })).toHaveProperty('videoUrl')
+  expect(problems({ ...valid(), videoUrl: 'javascript:alert(1)' })).toHaveProperty('videoUrl')
+  const p = toCompanyPayload(ok({ ...valid(), flowSteps: ['rate'], videoUrl: 'https://vimeo.com/1' }), new Date('2026-12-02T10:00:00Z'), () => 'Ghana')
+  expect(p.company).toMatchObject({ flow_steps: ['rate'], video_url: 'https://vimeo.com/1' })
 })

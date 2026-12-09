@@ -1,6 +1,7 @@
 import 'server-only'
 import { hashToken } from './tokenBox'
 import { headers } from 'next/headers'
+import { cleanFlowSteps, type FlowStep } from './companyConfig'
 import { COMPANY_HEADER, pilotDomains, pilotSlugFromHost } from './pilotHost'
 import type { PilotRows } from './pilotStats'
 import { supabaseServer } from './supabaseServer'
@@ -14,9 +15,15 @@ export interface PilotCompany {
   brand_color: string | null
   logo_path: string | null
   status: 'active' | 'inactive'
+  /** Steps of the guided scan flow, in order (migration 20261209120000_pilot_flow.sql). */
+  flow_steps: FlowStep[]
+  video_url: string | null
 }
 
-const COLUMNS = 'id, name, website, brand_color, logo_path, status'
+const COLUMNS = 'id, name, website, brand_color, logo_path, status, flow_steps, video_url'
+
+const toCompany = (row: unknown): PilotCompany | null =>
+  row ? { ...(row as PilotCompany), flow_steps: cleanFlowSteps((row as PilotCompany).flow_steps) } : null
 
 /** Dashboard tokens (lib/tokenBox.ts newToken) are 24 random bytes in base64url: exactly 32 characters. */
 const TOKEN = /^[A-Za-z0-9_-]{32}$/
@@ -34,7 +41,7 @@ export async function pilotCompany(id: string): Promise<PilotCompany | null> {
   const { data, error } = await supabaseServer()
     .from('companies').select(COLUMNS).eq('id', id).eq('kind', 'pilot').maybeSingle()
   if (error) throw new Error(`company lookup failed: ${error.message}`)
-  return data as PilotCompany | null
+  return toCompany(data)
 }
 
 /**
@@ -48,7 +55,7 @@ export async function companyForDashboard(token: string): Promise<PilotCompany |
     .from('companies').select(COLUMNS)
     .eq('dashboard_token_hash', hashToken(token)).eq('kind', 'pilot').maybeSingle()
   if (error) throw new Error(`dashboard lookup failed: ${error.message}`)
-  const company = data as PilotCompany | null
+  const company = toCompany(data)
   return company && company.id === host ? company : null
 }
 
@@ -110,7 +117,7 @@ export async function pilotRows(company: string): Promise<PilotRows> {
       .eq('company_id', company).eq('source', 'live').eq('is_bot', false).order('ts', newest).limit(DASHBOARD_ROW_LIMIT),
     db.from('feedback').select('ts, sku_id, rating, free_text')
       .eq('company_id', company).eq('source', 'live').order('ts', newest).limit(DASHBOARD_ROW_LIMIT),
-    db.from('clicks').select('ts, sku_id')
+    db.from('clicks').select('ts, sku_id, target')
       .eq('company_id', company).eq('source', 'live').order('ts', newest).limit(DASHBOARD_ROW_LIMIT),
     db.from('page_views').select('ts, page, sku_id')
       .eq('company_id', company).eq('source', 'live').order('ts', newest).limit(DASHBOARD_ROW_LIMIT),

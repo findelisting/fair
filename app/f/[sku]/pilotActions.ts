@@ -19,6 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export type PilotFormState =
   | { status: 'idle' }
   | { status: 'done'; href: string }
+  | { status: 'saved' }
   | { status: 'error'; error: 'invalid' | 'unavailable' | 'rate-limited' | 'unknown'; rating: string; comment: string }
 
 export async function submitPilotFeedback(_prev: PilotFormState, form: FormData): Promise<PilotFormState> {
@@ -30,8 +31,10 @@ export async function submitPilotFeedback(_prev: PilotFormState, form: FormData)
   // With JavaScript, the form moves the browser to the thank-you page itself. A redirect from the action
   // would render that page inside the action's internal request, which no longer carries the company's host.
   // Without JavaScript the browser follows a normal redirect, which keeps the host.
+  // The guided scan flow (form field stay=1) keeps the shopper on the page and moves to its next card.
+  const stay = String(form.get('stay') ?? '') === '1'
   const done = (): PilotFormState => {
-    if (h.get('next-action')) return { status: 'done', href: thanks }
+    if (h.get('next-action')) return stay ? { status: 'saved' } : { status: 'done', href: thanks }
     redirect(thanks)
   }
 

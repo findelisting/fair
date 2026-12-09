@@ -6,7 +6,7 @@ import { AREA_HEADER, COMPANY_HEADER, isGatedPath, pilotDomains, pilotRoute, pil
 //
 // Pilot hosts (<company>.<pilot domain>, ADR 0015 step 3):
 // - "/" shows the company's home page (internal route /co/<company>);
-// - /d/<token> (dashboard, no password: the random token is the key), /r, /p, /f, /c, /o pass through;
+// - /d/<token> (dashboard, no password: the random token is the key), /r, /p, /f, /c, /o, /v pass through;
 // - everything else answers 404, so the fairafric dashboard, login and APIs never show on a pilot host.
 // The proxy tells pages which company the host belongs to with the x-finde-company request header.
 // An incoming copy of that header is always removed, so a visitor cannot pick a company.

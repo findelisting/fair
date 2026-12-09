@@ -1,7 +1,7 @@
 'use client'
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, Plus, Trash2 } from 'lucide-react'
-import { slugify, MAX_PRODUCTS } from '@/lib/companyConfig'
+import { slugify, MAX_PRODUCTS, DEFAULT_FLOW_STEPS, FLOW_STEPS, type FlowStep } from '@/lib/companyConfig'
 import type { SaveState } from '@/app/admin/actions'
 
 // Admin form for one pilot company (ADR 0015, step 4). Photos are shrunk in the browser
@@ -32,7 +32,17 @@ export interface FormInitial {
   brandColor: string
   market: string
   logoUrl: string | null
+  flowSteps: FlowStep[]
+  videoUrl: string
   products: Omit<FormProduct, 'key' | 'file' | 'preview'>[]
+}
+
+/** The steps of the guided scan flow, as the admin form explains them. */
+const STEP_TEXT: Record<FlowStep, [string, string]> = {
+  story: ['Product story', 'Photo, name and short text of the product.'],
+  rate: ['Stars and comment', 'Stars pop up; a comment box follows that people can skip.'],
+  video: ['Video', 'A button to the video link below. Opens on their own channel; nothing is hosted here.'],
+  shop: ['Website or shop', 'A button to the product page on their website.'],
 }
 
 type Action = (state: SaveState, form: FormData) => Promise<SaveState>
@@ -79,6 +89,8 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
       ? initial.products.map((p) => ({ ...p, key: nextKey(), file: null, preview: p.imageUrl }))
       : [emptyProduct()],
   )
+  const [flowSteps, setFlowSteps] = useState<FlowStep[]>(initial?.flowSteps ?? DEFAULT_FLOW_STEPS)
+  const [videoUrl, setVideoUrl] = useState(initial?.videoUrl ?? '')
   const [busy, setBusy] = useState(false)
   const firstProblem = useRef<HTMLDivElement>(null)
 
@@ -94,7 +106,7 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
     setBusy(true)
     const fd = new FormData()
     fd.set('data', JSON.stringify({
-      mode, original: initial?.slug, slug: shownSlug, name, website, market, brandColor,
+      mode, original: initial?.slug, slug: shownSlug, name, website, market, brandColor, flowSteps, videoUrl,
       logoUrl: logo.file ? null : logo.preview,
       products: products.map((p) => ({ id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.file ? null : p.imageUrl })),
     }))
@@ -164,6 +176,37 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
           onPick={(file) => setLogo({ file, preview: URL.createObjectURL(file) })}
           onClear={() => setLogo({ file: null, preview: null })}
         />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-2xl bg-surface p-5 ring-1 ring-inset ring-line" data-testid="flow-fields">
+        <div>
+          <h2 className="font-display text-lg font-bold">Scan experience</h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            After a scan, people see &ldquo;Thanks for choosing&rdquo; with the logo, then these steps one by one, then a closing card.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          {FLOW_STEPS.map((step) => (
+            <label key={step} className="flex cursor-pointer items-start gap-3 rounded-xl bg-canvas px-3.5 py-3 ring-1 ring-inset ring-line has-[:checked]:ring-green">
+              <input
+                type="checkbox"
+                checked={flowSteps.includes(step)}
+                onChange={(e) => setFlowSteps((s) => FLOW_STEPS.filter((x) => (x === step ? e.target.checked : s.includes(x))))}
+                className="mt-1 h-4 w-4 accent-green"
+              />
+              <span>
+                <span className="block font-semibold">{STEP_TEXT[step][0]}</span>
+                <span className="block text-sm text-ink-secondary">{STEP_TEXT[step][1]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="videoUrl" className={label}>Video link (optional)</label>
+          <input id="videoUrl" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." inputMode="url" className={field} aria-invalid={!!problems.videoUrl} aria-describedby="videoUrl-hint videoUrl-problem" />
+          <p id="videoUrl-hint" className="text-xs text-ink-tertiary">Without a link, the video step is left out.</p>
+          <Problem id="videoUrl-problem" text={problems.videoUrl} />
+        </div>
       </section>
 
       <section className="flex flex-col gap-4">

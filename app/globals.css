@@ -370,3 +370,135 @@ dialog.drawer[open]::backdrop {
     transform: none;
   }
 }
+
+/* Guided scan flow on pilot product pages (components/pilot/ScanFlow.tsx, ADR 0015 addendum 2026-12-09).
+   Every element is in its final state without animation, so reduced motion shows the same page, still. */
+.flow-ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flow-ring {
+    animation: flow-ring 1.1s var(--ease-out-soft) 150ms both;
+  }
+  .flow-logo {
+    display: inline-block;
+    animation: flow-logo 0.9s var(--ease-out-soft) both;
+  }
+  .flow-word {
+    animation: flow-word 0.6s var(--ease-out-soft) both;
+  }
+  .flow-hint {
+    animation: fade-in 0.6s var(--ease-out) 1.9s both;
+  }
+  .flow-backdrop {
+    animation: flow-backdrop 2.6s var(--ease-out-soft) both;
+  }
+  .flow-card {
+    animation: flow-card-fwd 0.45s var(--ease-out-soft) both;
+  }
+  .flow-card[data-dir='back'] {
+    animation-name: flow-card-back;
+  }
+  .flow-pop {
+    animation: flow-pop 0.55s var(--ease-out-soft) both;
+  }
+  .flow-rise {
+    animation: rise-in 0.55s var(--ease-out-soft) 120ms both;
+  }
+  .flow-star {
+    animation: flow-star 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .flow-star:has(:checked) svg {
+    animation: flow-star-tap 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .flow-slide {
+    animation: flow-slide 0.45s var(--ease-out-soft) both;
+  }
+  .flow-burst {
+    animation: flow-logo 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .flow-burst::after,
+  .flow-pulse::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 3px solid var(--company);
+    animation: flow-ping 0.9s var(--ease-out) 0.2s both;
+  }
+  .flow-pulse::after {
+    border-color: white;
+    animation: flow-ping 1.8s var(--ease-out) 0.6s infinite;
+  }
+}
+
+@keyframes flow-ring {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes flow-logo {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+    filter: blur(6px);
+  }
+}
+@keyframes flow-word {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes flow-backdrop {
+  from {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+@keyframes flow-card-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes flow-card-back {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes flow-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes flow-star {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-30deg);
+  }
+}
+@keyframes flow-star-tap {
+  40% {
+    transform: scale(1.35) rotate(12deg);
+  }
+}
+@keyframes flow-slide {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+@keyframes flow-ping {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}

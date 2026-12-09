@@ -23,6 +23,17 @@ export function slugify(text: string, max = 20): string {
     .slice(0, max).replace(/^-+|-+$/g, '')
 }
 
+/** Steps a shopper is guided through after a scan, in this order. The intro and closing card always show. */
+export const FLOW_STEPS = ['story', 'rate', 'video', 'shop'] as const
+export type FlowStep = (typeof FLOW_STEPS)[number]
+export const DEFAULT_FLOW_STEPS: FlowStep[] = [...FLOW_STEPS]
+
+/** Known steps only, each once, in the fixed order. Anything else is dropped. */
+export function cleanFlowSteps(v: unknown): FlowStep[] {
+  const list = Array.isArray(v) ? v : []
+  return FLOW_STEPS.filter((step) => list.includes(step))
+}
+
 export interface ProductInput {
   /** Stable once created: the QR code slug is `<company>-<id>`, so a printed code keeps working. */
   id: string
@@ -43,6 +54,10 @@ export interface CompanyInput {
   logoUrl: string | null
   market: string
   active: boolean
+  /** Steps of the guided scan flow (see FLOW_STEPS). */
+  flowSteps: FlowStep[]
+  /** The company's own video page (https), or null. Linked from the flow, never embedded. */
+  videoUrl: string | null
   products: ProductInput[]
 }
 
@@ -79,6 +94,8 @@ export interface RawCompany {
   market: unknown
   active?: unknown
   logoUrl?: unknown
+  flowSteps?: unknown
+  videoUrl?: unknown
   products: { id?: unknown; name: unknown; description?: unknown; format?: unknown; link?: unknown; imageUrl?: unknown }[]
 }
 
@@ -101,6 +118,10 @@ export function parseCompanyInput(raw: RawCompany): InputResult {
   const market = str(raw.market).toUpperCase()
   if (!MARKET.test(market)) problems.market = 'Pick a country.'
   const logoUrl = raw.logoUrl == null || raw.logoUrl === '' ? null : httpsUrl(raw.logoUrl)
+  const flowSteps = raw.flowSteps === undefined ? DEFAULT_FLOW_STEPS : cleanFlowSteps(raw.flowSteps)
+  const rawVideo = str(raw.videoUrl)
+  const videoUrl = rawVideo ? httpsUrl(rawVideo) : null
+  if (rawVideo && !videoUrl) problems.videoUrl = 'Enter an https:// address, for example a YouTube link.'
 
   const list = Array.isArray(raw.products) ? raw.products : []
   if (list.length === 0) problems.products = 'Add at least one product.'
@@ -138,7 +159,7 @@ export function parseCompanyInput(raw: RawCompany): InputResult {
   if (Object.keys(problems).length) return { ok: false, problems }
   return {
     ok: true,
-    company: { id: slug, name, website: website!, brandColor, logoUrl, market, active: raw.active !== false, products },
+    company: { id: slug, name, website: website!, brandColor, logoUrl, market, active: raw.active !== false, flowSteps, videoUrl, products },
   }
 }
 
@@ -149,7 +170,8 @@ export const campaignId = (company: string) => `${company}-pilot`
 export interface CompanyPayload {
   company: {
     id: string; name: string; website: string; brand_color: string | null; logo_path: string | null
-    status: 'active' | 'inactive'; dashboard_token_hash?: string; dashboard_token_enc?: string
+    status: 'active' | 'inactive'; flow_steps: FlowStep[]; video_url: string | null
+    dashboard_token_hash?: string; dashboard_token_enc?: string
   }
   market: { code: string; name: string }
   campaign: { id: string; name: string; channel: 'wrapper'; starts_on: string; ends_on: string }
@@ -170,7 +192,10 @@ export function toCompanyPayload(c: CompanyInput, today: Date, marketName: (code
   const end = new Date(today.getTime() + PILOT_CAMPAIGN_DAYS * 86_400_000)
   const status: 'active' | 'inactive' = c.active ? 'active' : 'inactive'
   return {
-    company: { id: c.id, name: c.name, website: c.website, brand_color: c.brandColor, logo_path: c.logoUrl, status },
+    company: {
+      id: c.id, name: c.name, website: c.website, brand_color: c.brandColor, logo_path: c.logoUrl, status,
+      flow_steps: c.flowSteps, video_url: c.videoUrl,
+    },
     market: { code: c.market, name: marketName(c.market) },
     campaign: { id: campaign, name: 'Pilot on-pack code', channel: 'wrapper', starts_on: isoDay(today), ends_on: isoDay(end) },
     skus: c.products.map((p) => ({

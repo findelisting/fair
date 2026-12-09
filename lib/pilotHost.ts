@@ -56,7 +56,7 @@ export function pilotSlugFromHost(host: string | null | undefined, domains: stri
 /** What a pilot host may serve. Everything else answers 404 there. */
 export type PilotRoute = { kind: 'home' } | { kind: 'pass'; dashboard: boolean } | { kind: 'none' }
 
-const PILOT_PREFIXES = ['/d/', '/r/', '/p/', '/f/', '/c/', '/o/']
+const PILOT_PREFIXES = ['/d/', '/r/', '/p/', '/f/', '/c/', '/o/', '/v/']
 
 export function pilotRoute(pathname: string): PilotRoute {
   if (pathname === '/') return { kind: 'home' }

@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { companyOrigin, parseCompanyInput, skuId, toCompanyPayload, type RawCompany } from './companyConfig'
+import { cleanFlowSteps, companyOrigin, parseCompanyInput, type FlowStep, skuId, toCompanyPayload, type RawCompany } from './companyConfig'
 import { primaryPilotDomain } from './pilotHost'
 import { supabaseServer } from './supabaseServer'
 import { hashToken, newToken, openToken, sealToken } from './tokenBox'
@@ -58,6 +58,8 @@ export interface AdminCompany {
   logoUrl: string | null
   market: string
   status: 'active' | 'inactive'
+  flowSteps: FlowStep[]
+  videoUrl: string | null
   dashboardLink: string | null
   products: AdminProduct[]
 }
@@ -65,7 +67,7 @@ export interface AdminCompany {
 export async function loadCompany(slug: string): Promise<AdminCompany | null> {
   const db = supabaseServer()
   const { data: c, error } = await db.from('companies')
-    .select('id, name, website, brand_color, logo_path, status, dashboard_token_enc').eq('id', slug).eq('kind', 'pilot').maybeSingle()
+    .select('id, name, website, brand_color, logo_path, status, flow_steps, video_url, dashboard_token_enc').eq('id', slug).eq('kind', 'pilot').maybeSingle()
   if (error) throw new Error(`company: ${error.message}`)
   if (!c) return null
   const [{ data: skus }, { data: code }] = await Promise.all([
@@ -76,6 +78,7 @@ export async function loadCompany(slug: string): Promise<AdminCompany | null> {
   return {
     id: c.id, name: c.name, website: c.website ?? '', brandColor: c.brand_color, logoUrl: c.logo_path,
     market: (code as { market: string } | null)?.market ?? 'GH', status: c.status,
+    flowSteps: cleanFlowSteps(c.flow_steps), videoUrl: c.video_url ?? null,
     dashboardLink: token ? `${companyOrigin(primaryDomain(), slug)}/d/${token}` : null,
     products: (skus ?? []).map((s) => ({
       id: s.id.slice(slug.length + 1), code: s.id, name: s.name, description: s.description ?? '', format: s.format ?? '',

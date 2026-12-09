@@ -3,7 +3,8 @@
 
 export interface ScanRow { ts: string; sku_id: string | null; country: string | null; city: string | null; device_type: string }
 export interface FeedbackRow { ts: string; sku_id: string; rating: number; free_text: string | null }
-export interface ClickRow { ts: string; sku_id: string | null }
+/** target is 'website' (or 'shop') for the company website, 'video' for the company's video. Missing means website. */
+export interface ClickRow { ts: string; sku_id: string | null; target?: string }
 export interface ViewRow { ts: string; page: string; sku_id: string | null }
 export interface ProductName { id: string; name: string }
 
@@ -27,14 +28,14 @@ export interface ProductStats {
   feedbackViews: number
 }
 
-export interface SourceInfo { id: 'scans' | 'feedback' | 'clicks' | 'views'; label: string; rows: number; first: string | null; last: string | null }
+export interface SourceInfo { id: 'scans' | 'feedback' | 'clicks' | 'video' | 'views'; label: string; rows: number; first: string | null; last: string | null }
 
 export interface AgentAnswer { question: string; answer: string; sources: SourceInfo[] }
 
 export interface Idea { text: string; basis: string }
 
 export interface PilotStats {
-  totals: { scans: number; feedback: number; avgRating: number | null; clicks: number; comments: number }
+  totals: { scans: number; feedback: number; avgRating: number | null; clicks: number; videoClicks: number; comments: number }
   days: { day: string; scans: number }[]
   products: ProductStats[]
   countries: Count[]
@@ -104,7 +105,9 @@ function dailyScans(scans: ScanRow[], now: Date): { day: string; scans: number }
 }
 
 export function computePilotStats(rows: PilotRows, now = new Date()): PilotStats {
-  const { scans, feedback, clicks, views } = rows
+  const { scans, feedback, views } = rows
+  const clicks = rows.clicks.filter((c) => c.target !== 'video')
+  const videoClicks = rows.clicks.filter((c) => c.target === 'video')
   const names = new Map(rows.products.map((p) => [p.id, p.name]))
   const productName = (id: string | null) => (id ? names.get(id) ?? id : 'Unknown product')
 
@@ -130,6 +133,7 @@ export function computePilotStats(rows: PilotRows, now = new Date()): PilotStats
     { id: 'scans', label: 'QR scans', rows: scans.length, ...span(scans) },
     { id: 'feedback', label: 'Feedback answers', rows: feedback.length, ...span(feedback) },
     { id: 'clicks', label: 'Website clicks', rows: clicks.length, ...span(clicks) },
+    { id: 'video', label: 'Video clicks', rows: videoClicks.length, ...span(videoClicks) },
     { id: 'views', label: 'Page views on Finde', rows: views.length, ...span(views) },
   ]
   const src = (...ids: SourceInfo['id'][]) => sources.filter((s) => ids.includes(s.id))
@@ -193,7 +197,7 @@ export function computePilotStats(rows: PilotRows, now = new Date()): PilotStats
   }
 
   return {
-    totals: { scans: scans.length, feedback: feedback.length, avgRating, clicks: clicks.length, comments: comments.length },
+    totals: { scans: scans.length, feedback: feedback.length, avgRating, clicks: clicks.length, videoClicks: videoClicks.length, comments: comments.length },
     days: dailyScans(scans, now),
     products,
     countries,

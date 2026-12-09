@@ -1,5 +1,6 @@
 // The shopper flow on a pilot company's subdomain (ADR 0015, step 5):
-// scan, product page, stars-and-comment feedback, thank-you page, "Visit website" click, and what never shows there.
+// scan, guided scan flow (intro, story, stars and comment, video, shop, closing card; addendum 2026-12-09),
+// "Visit website" and video clicks, and what never shows there.
 import { createHash, randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { testDb } from '../e2e/support/db'
@@ -51,21 +52,29 @@ test('B-SH-1: a scan records country and city and opens the product page on the 
   }).toEqual([expect.objectContaining({ company_id: CO, country: 'GH', city: 'Accra' })])
 })
 
-test('B-SH-2: product page, feedback with stars and comment, thank-you page', async ({ page, baseURL }) => {
+test('B-SH-2: guided flow: intro, story, stars then comment, shop card, closing card', async ({ page, baseURL }) => {
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await expect(page.getByTestId('pilot-banner')).toBeVisible()
+  await expect(page.getByTestId('flow-intro')).toContainText('Thanks for choosing')
+  await expect(page.getByTestId('flow-intro-name')).toHaveText('Shea Butter Bar')
+  await page.getByTestId('flow-intro').click()
+
   await expect(page.getByTestId('pilot-product-name')).toHaveText('Shea Butter Bar')
   await expect(page.getByText('Hand-made in Tamale.')).toBeVisible()
-  await expect(page.getByTestId('pilot-website-link')).toHaveText(/Visit shop-test\.example/)
+  await page.getByTestId('flow-next').click()
 
-  await page.getByTestId('pilot-feedback-link').click()
-  await expect(page.getByText('How do you rate this product?')).toBeVisible()
-  await page.getByLabel('4 stars', { exact: true }).check({ force: true })
-  await page.getByLabel(/What do you like/).fill('Lovely texture. Mail me at someone@example.com')
+  // The comment box appears only after a star is chosen. No video link is set, so the shop card follows.
+  await expect(page.getByTestId('flow-comment')).toHaveCount(0)
+  await page.locator('label.flow-star').nth(3).click()
+  await expect(page.getByLabel('4 stars', { exact: true })).toBeChecked()
+  await page.getByLabel(/Anything to add/).fill('Lovely texture. Mail me at someone@example.com')
   await page.getByTestId('pilot-feedback-submit').click()
+  await expect(page.getByTestId('flow-saved')).toBeVisible()
 
-  await expect(page.getByTestId('pilot-thanks')).toHaveText('Thank you')
-  await expect(page).toHaveURL(new RegExp(`/f/${SKU}/thanks$`))
+  await expect(page.getByTestId('pilot-website-link')).toHaveText(/Visit shop-test\.example/)
+  await expect(page).toHaveURL(new RegExp(`/p/${SKU}$`))
+  await page.getByTestId('flow-next').click()
+  await expect(page.getByTestId('flow-end')).toContainText('Thanks for your rating')
 
   const { data } = await testDb().from('feedback').select('rating, free_text, company_id, campaign_id, market, taste_note').eq('sku_id', SKU)
   expect(data).toEqual([{ rating: 4, free_text: 'Lovely texture. Mail me at [removed]', company_id: CO, campaign_id: `${CO}-pilot`, market: 'GH', taste_note: '' }])
@@ -103,6 +112,7 @@ test('B-SH-5: fairafric pages never show on the pilot host, pilot pages never on
   expect((await request.get('/c/vegan-creamy', { headers: pilot })).status()).toBe(404)
   expect((await request.get(`/p/${SKU}`)).status()).toBe(404)
   expect((await request.get(`/o/${SKU}`, { maxRedirects: 0 })).status()).toBe(404)
+  expect((await request.get(`/v/${SKU}`, { maxRedirects: 0 })).status()).toBe(404)
 })
 
 test('B-SH-6: a paused pilot code shows "code not active" on its own host and records nothing', async ({ request, baseURL }) => {
@@ -124,4 +134,45 @@ test('B-SH-7: feedback also works with JavaScript off', async ({ browser, baseUR
   await ctx.close()
   const { data } = await testDb().from('feedback').select('rating').eq('sku_id', SKU).eq('rating', 5)
   expect(data).toHaveLength(1)
+})
+
+test('B-SH-8: without JavaScript the product page shows the plain page with its feedback link', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false })
+  const page = await ctx.newPage()
+  await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
+  await expect(page.getByTestId('scan-flow')).toBeHidden()
+  await expect(page.getByTestId('pilot-feedback-link')).toBeVisible()
+  await ctx.close()
+})
+
+test('B-SH-9: video step: skipping the comment still saves the stars; /v counts a video click', async ({ page, request, baseURL }) => {
+  await testDb().from('companies').update({ video_url: 'https://video.example/shea', flow_steps: ['rate', 'video'] }).eq('id', CO)
+  await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
+  await page.getByTestId('flow-intro').click()
+  await page.locator('label.flow-star').nth(1).click()
+  await page.getByTestId('flow-skip-comment').click()
+  await expect(page.getByTestId('flow-video-link')).toHaveAttribute('href', `/v/${SKU}`)
+  await expect(page.getByTestId('pilot-website-link')).toHaveCount(0)
+  await expect.poll(async () => {
+    const { data } = await testDb().from('feedback').select('free_text').eq('sku_id', SKU).eq('rating', 2)
+    return data
+  }).toEqual([{ free_text: null }])
+
+  const res = await request.get(`/v/${SKU}`, { headers: { host: new URL(pilotOrigin(baseURL!)).host }, maxRedirects: 0 })
+  expect(res.status()).toBe(302)
+  expect(res.headers()['location']).toBe('https://video.example/shea')
+  await expect.poll(async () => {
+    const { count } = await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('company_id', CO).eq('target', 'video')
+    return count
+  }).toBe(1)
+})
+
+test('B-SH-10: only "rate" switched on: no story, video or shop card, and /v answers 404', async ({ page, request, baseURL }) => {
+  await testDb().from('companies').update({ flow_steps: ['rate'] }).eq('id', CO)
+  await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
+  await page.getByTestId('flow-intro').click()
+  await expect(page.getByLabel('5 stars', { exact: true })).toBeAttached()
+  await page.getByTestId('flow-skip').click()
+  await expect(page.getByTestId('flow-end')).toContainText('Thanks for scanning')
+  expect((await request.get(`/v/${SKU}`, { headers: { host: new URL(pilotOrigin(baseURL!)).host }, maxRedirects: 0 })).status()).toBe(404)
 })

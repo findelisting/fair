@@ -102,6 +102,24 @@ test('B-AD-6: editing keeps the first code and adds one for the new product', as
   expect(sku?.image_path).toContain(`/${BUCKET}/${CO}/`)
 })
 
+test('B-AD-9: the scan experience steps and video link are saved and shown again', async ({ page }) => {
+  await page.goto(`/admin/${CO}/edit`)
+  const steps = page.getByTestId('flow-fields')
+  await expect(steps.getByRole('checkbox')).toHaveCount(4)
+  await steps.getByLabel(/Product story/).uncheck()
+  await page.getByLabel('Video link (optional)').fill('http://insecure.example/v')
+  await page.getByTestId('save-company').click()
+  await expect(page.getByText('Enter an https:// address, for example a YouTube link.')).toBeVisible()
+  await page.getByLabel('Video link (optional)').fill('youtube.com/watch?v=e2e')
+  await page.getByTestId('save-company').click()
+  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`))
+  const { data } = await testDb().from('companies').select('flow_steps, video_url').eq('id', CO).single()
+  expect(data).toEqual({ flow_steps: ['rate', 'video', 'shop'], video_url: 'https://youtube.com/watch?v=e2e' })
+  await page.goto(`/admin/${CO}/edit`)
+  await expect(steps.getByLabel(/Product story/)).not.toBeChecked()
+  await expect(page.getByLabel('Video link (optional)')).toHaveValue('https://youtube.com/watch?v=e2e')
+})
+
 test('B-AD-7: pause switches every code off; a new link replaces the old one', async ({ page }) => {
   await page.goto(`/admin/${CO}`)
   await page.getByRole('button', { name: 'Pause' }).click()

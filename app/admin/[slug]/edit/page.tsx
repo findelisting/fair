@@ -25,6 +25,7 @@ export default async function EditCompany({ params }: { params: Promise<{ slug: 
         action={saveCompanyAction}
         initial={{
           slug: c.id, name: c.name, website: c.website, brandColor: c.brandColor ?? '#0F6E56', market: c.market, logoUrl: c.logoUrl,
+          flowSteps: c.flowSteps, videoUrl: c.videoUrl ?? '',
           products: c.products.map((p) => ({ id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.imageUrl })),
         }}
       />

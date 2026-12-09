@@ -10,14 +10,14 @@ const scan = (sku: string, ts = '2026-12-03T09:00:00Z', country: string | null =
 
 test('PS-1: no rows means zeros and empty lists, never invented numbers', () => {
   const s = computePilotStats(empty, NOW)
-  expect(s.totals).toEqual({ scans: 0, feedback: 0, avgRating: null, clicks: 0, comments: 0 })
+  expect(s.totals).toEqual({ scans: 0, feedback: 0, avgRating: null, clicks: 0, videoClicks: 0, comments: 0 })
   expect(s.days).toHaveLength(DAYS)
   expect(s.days.every((d) => d.scans === 0)).toBe(true)
   expect(s.days.at(-1)!.day).toBe('2026-12-03')
   expect(s.countries).toEqual([])
   expect(s.agent).toEqual({ ready: false, needed: AGENT_MIN_SCANS, answers: [] })
   expect(s.ideas).toEqual([])
-  expect(s.sources.map((x) => x.rows)).toEqual([0, 0, 0, 0])
+  expect(s.sources.map((x) => x.rows)).toEqual([0, 0, 0, 0, 0])
 })
 
 test('PS-2: totals, per product, country, city, device and stars count real rows', () => {
@@ -28,10 +28,14 @@ test('PS-2: totals, per product, country, city, device and stars count real rows
       { ts: '2026-12-03T10:00:00Z', sku_id: 'co-honey', rating: 5, free_text: 'Lovely' },
       { ts: '2026-12-03T11:00:00Z', sku_id: 'co-honey', rating: 4, free_text: '  ' },
     ],
-    clicks: [{ ts: '2026-12-03T10:00:00Z', sku_id: 'co-honey' }],
+    clicks: [
+      { ts: '2026-12-03T10:00:00Z', sku_id: 'co-honey' },
+      { ts: '2026-12-03T10:05:00Z', sku_id: 'co-honey', target: 'video' },
+    ],
     views: [],
   }, NOW)
-  expect(s.totals).toEqual({ scans: 3, feedback: 2, avgRating: 4.5, clicks: 1, comments: 1 })
+  expect(s.totals).toEqual({ scans: 3, feedback: 2, avgRating: 4.5, clicks: 1, videoClicks: 1, comments: 1 })
+  expect(s.sources.find((x) => x.id === 'video')).toMatchObject({ label: 'Video clicks', rows: 1 })
   expect(s.products[0]).toMatchObject({ id: 'co-honey', scans: 2, ratings: 2, avgRating: 4.5, clicks: 1 })
   expect(s.products[1]).toMatchObject({ id: 'co-jam', scans: 1, ratings: 0, avgRating: null })
   expect(s.countries.map((c) => [c.label, c.count])).toEqual([['Germany', 1], ['Ghana', 1]])
