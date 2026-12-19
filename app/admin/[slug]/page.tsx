@@ -8,7 +8,7 @@ import { companyOrigin } from '@/lib/companyConfig'
 import { companyHost, loadCompany, primaryDomain } from '@/lib/pilotAdmin'
 import { codeUrl, qrSvg } from '@/lib/qrSheet'
 import { domainState } from '@/lib/vercelDomains'
-import { addDomainAction, deleteCompanyAction, renewLinkAction, setActiveAction } from '../actions'
+import { addDomainAction, deleteCompanyAction, renewLinkAction, setActiveAction, setAgentAction } from '../actions'
 
 // One pilot company: dashboard link, subdomain, QR codes, edit, pause, delete (ADR 0015, step 4).
 export const dynamic = 'force-dynamic'
@@ -123,6 +123,22 @@ export default async function CompanyAdmin({ params, searchParams }: Props) {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section id="agent" className={card} aria-labelledby="agent-title">
+        <h2 id="agent-title" className="font-semibold">Product AI agent: {c.agent.enabled ? 'on' : 'off'}</h2>
+        <p className="text-sm text-ink-secondary">
+          Shoppers can ask questions on the product pages. Answers use only knowledge that is approved, public and allowed for AI
+          (Knowledge &amp; FAQs). Without such knowledge, the agent says it has no verified information.
+        </p>
+        <p className="text-sm" data-testid="agent-usage">
+          This month: {c.agent.callsThisMonth} of {c.agent.cap} AI answers used ({c.agent.tokensThisMonth.toLocaleString('en')} tokens).
+        </p>
+        <form action={setAgentAction}>
+          <input type="hidden" name="slug" value={c.id} />
+          <input type="hidden" name="enabled" value={c.agent.enabled ? 'false' : 'true'} />
+          <button type="submit" className={button} data-testid="agent-toggle">{c.agent.enabled ? 'Switch off' : 'Switch on'}</button>
+        </form>
       </section>
 
       <section className={card} aria-labelledby="status-title">

@@ -159,6 +159,14 @@ Saving a draft, submitting for review or archiving removes the current answer fr
 - Feedback: stars 1 to 5 and an optional comment. No name or contact fields; emails, links and long numbers in comments are replaced by `[removed]`.
 - Dashboard tabs: Overview, QR data, Connected, Agent (answers from 20 scans, with sources), Ideas (labelled "Hypothesis, not validated"), Sources. Every tab is empty until real data arrives.
 
+### Product AI agent (ADR 0018)
+
+- Off by default. Switch it on per company on its admin page (**Product AI agent**). The page also shows this month's AI answers used against the cap (default 300 a month).
+- Shoppers tap **Ask about this product** on the product page. No account, no cookie, nothing personal is asked or stored, and questions are not saved yet (that comes with the knowledge-gap inbox).
+- Answers come only from knowledge records that are **approved, public and allowed for AI** (Knowledge & FAQs) and linked to that product. Each answer lists the records it used. Internal, draft, pending and archived records are never read.
+- With no good match, for a sensitive question (allergens, health, children, safety, certification) without a strong ingredients, safety or FAQ record, or when the AI is down or the cap is reached, the agent says it has no verified information. It never guesses.
+- Needs `GROQ_API_KEY` (see `.env.example`). Without it the agent always gives that fallback. Tests use a fake model (`AGENT_PROVIDER=fake`, never on Vercel production).
+
 ### Try it locally
 
 Subdomains of `localhost` work outside production. Run `npm run dev`, create a company at `http://localhost:3000/admin`, then open `http://<slug>.localhost:3000`. The company page links to the local address.

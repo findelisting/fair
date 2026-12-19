@@ -197,7 +197,7 @@ Scenarios A–I each become an e2e test, written in the slice that makes it pass
 
 Defaults chosen for the remaining points (change any of them by saying so): new-gap notification = inbox only, no email; knowledge input = text and URLs, no PDF parsing; agent language = English; anonymous session = random per-tab id, no cookie; retention = conversations 12 months.
 
-Progress: **2b built 2026-12-19** (ADR 0016, spec `docs/specs/platform-2b-product-identity.md`, migration `20261219120000_product_identity.sql` applied to the demo Supabase).
+Progress: **2c (ADR 0017) and 3a (public product agent, ADR 0018) built, migrated and tested 2026-12-19. Next: 4a knowledge-gap inbox.** **2b built 2026-12-19** (ADR 0016, spec `docs/specs/platform-2b-product-identity.md`, migration `20261219120000_product_identity.sql` applied to the demo Supabase).
 
 Revised sequence: 2b product fields and media → 2c knowledge and FAQs (edited in `/admin` by Finde staff) → 3a public agent → 4a gap logging → 4b inbox on the token dashboard → 5a approve-to-knowledge → 6a analytics → 7a hardening.
 

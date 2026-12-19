@@ -5,6 +5,7 @@ import { primaryPilotDomain } from './pilotHost'
 import { supabaseServer } from './supabaseServer'
 import { hashToken, newToken, openToken, sealToken } from './tokenBox'
 import { addDomain, removeDomain } from './vercelDomains'
+import { usageMonth } from './productAgent/core'
 
 // Data layer for the admin pages (ADR 0015, step 4). Every caller is behind the demo password.
 
@@ -68,20 +69,23 @@ export interface AdminCompany {
   flowSteps: FlowStep[]
   videoUrl: string | null
   dashboardLink: string | null
+  /** Public product agent (ADR 0018). */
+  agent: { enabled: boolean; cap: number; callsThisMonth: number; tokensThisMonth: number }
   products: AdminProduct[]
 }
 
 export async function loadCompany(slug: string): Promise<AdminCompany | null> {
   const db = supabaseServer()
   const { data: c, error } = await db.from('companies')
-    .select('id, name, website, brand_color, logo_path, status, flow_steps, video_url, dashboard_token_enc').eq('id', slug).eq('kind', 'pilot').maybeSingle()
+    .select('id, name, website, brand_color, logo_path, status, flow_steps, video_url, dashboard_token_enc, agent_enabled, ai_monthly_cap').eq('id', slug).eq('kind', 'pilot').maybeSingle()
   if (error) throw new Error(`company: ${error.message}`)
   if (!c) return null
-  const [{ data: skus }, { data: code }, { data: media }] = await Promise.all([
+  const [{ data: skus }, { data: code }, { data: media }, { data: usage }] = await Promise.all([
     db.from('skus').select('id, name, description, format, link, image_path, brand, variant, category, gtin, publish_status')
       .eq('company_id', slug).eq('status', 'active').order('id'),
     db.from('codes').select('market').eq('company_id', slug).limit(1).maybeSingle(),
     db.from('product_media').select('sku_id, kind, url, label, position').eq('company_id', slug).order('position'),
+    db.from('ai_usage').select('calls, tokens_in, tokens_out').eq('company_id', slug).eq('month', usageMonth()).maybeSingle(),
   ])
   const mediaOf = (sku: string, kind: 'image' | 'link') => (media ?? []).filter((m) => m.sku_id === sku && m.kind === kind)
   const token = openToken(c.dashboard_token_enc)
@@ -90,6 +94,10 @@ export async function loadCompany(slug: string): Promise<AdminCompany | null> {
     market: (code as { market: string } | null)?.market ?? 'GH', status: c.status,
     flowSteps: cleanFlowSteps(c.flow_steps), videoUrl: c.video_url ?? null,
     dashboardLink: token ? `${companyOrigin(primaryDomain(), slug)}/d/${token}` : null,
+    agent: {
+      enabled: !!c.agent_enabled, cap: c.ai_monthly_cap ?? 0, callsThisMonth: usage?.calls ?? 0,
+      tokensThisMonth: Number(usage?.tokens_in ?? 0) + Number(usage?.tokens_out ?? 0),
+    },
     products: (skus ?? []).map((s) => ({
       id: s.id.slice(slug.length + 1), code: s.id, name: s.name, description: s.description ?? '', format: s.format ?? '',
       link: s.link ?? c.website ?? '', imageUrl: s.image_path,
@@ -217,6 +225,12 @@ export async function renewDashboardLink(slug: string): Promise<void> {
     .update({ dashboard_token_hash: hashToken(token), dashboard_token_enc: sealToken(token) })
     .eq('id', slug).eq('kind', 'pilot')
   if (error) throw new Error(`new link: ${error.message}`)
+}
+
+/** Switches the public product agent on or off (ADR 0018, decision 10). */
+export async function setAgent(slug: string, enabled: boolean): Promise<void> {
+  const { error } = await supabaseServer().from('companies').update({ agent_enabled: enabled }).eq('id', slug).eq('kind', 'pilot')
+  if (error) throw new Error(`agent: ${error.message}`)
 }
 
 /** Pauses or resumes a pilot: its codes then show "code inactive" and record nothing. */

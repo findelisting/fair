@@ -1,6 +1,7 @@
 'use client'
 
 import { ProductFaqs, type Faq } from './ProductFaqs'
+import { AskAgent } from './AskAgent'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ExternalLink, Package, Play, RotateCcw, ShoppingBag, Star } from 'lucide-react'
 import { submitPilotFeedback, type PilotFormState } from '@/app/f/[sku]/pilotActions'
@@ -22,6 +23,8 @@ export interface FlowCompany {
   hasVideo: boolean
   /** Player address for YouTube or Vimeo (lib/videoEmbed.ts), or null: then the video opens in a new tab. */
   videoEmbed: string | null
+  /** Public product agent switched on (ADR 0018). */
+  agent?: boolean
 }
 
 export interface FlowSku {
@@ -286,6 +289,7 @@ function StoryCard({ sku, company, heading, onNext }: { sku: FlowSku; company: F
       </div>
       <ExtraMedia sku={sku} />
       <ProductFaqs items={sku.faqs} />
+      {company.agent && <AskAgent sku={sku.id} companyName={company.name} />}
       <div className="mt-auto pt-4">
         <button type="button" onClick={onNext} className={primary} data-testid="flow-next">Next</button>
       </div>
@@ -497,6 +501,7 @@ function EndCard({ sku, company, heading, rated, onRestart }: {
         </p>
       </div>
       {!company.steps.includes('story') && <ProductFaqs items={sku.faqs} />}
+      {company.agent && <AskAgent sku={sku.id} companyName={company.name} />}
       <button type="button" onClick={onRestart} className={secondary}>
         <RotateCcw aria-hidden className="h-4 w-4" /> Start again
       </button>

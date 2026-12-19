@@ -55,6 +55,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             steps: company.flow_steps,
             hasVideo: !!company.video_url,
             videoEmbed: videoEmbedUrl(company.video_url),
+            agent: company.agent_enabled,
           }}
           sku={{
             id: sku.id, name: sku.name, format: sku.format, description: sku.description,

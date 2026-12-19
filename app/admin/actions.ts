@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { SESSION_COOKIE, gateConfig, verifySession } from '@/lib/session'
-import { deleteCompany, loadCompany, renewDashboardLink, saveCompany, setActive, uploadImage, type UploadResult } from '@/lib/pilotAdmin'
+import { deleteCompany, loadCompany, renewDashboardLink, saveCompany, setActive, setAgent, uploadImage, type UploadResult } from '@/lib/pilotAdmin'
 import { addDomain } from '@/lib/vercelDomains'
 import { companyHost } from '@/lib/pilotAdmin'
 
@@ -50,6 +50,13 @@ export async function setActiveAction(form: FormData) {
   const slug = slugOf(form)
   await setActive(slug, form.get('active') === 'true')
   redirect(`/admin/${slug}`)
+}
+
+export async function setAgentAction(form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  await setAgent(slug, form.get('enabled') === 'true')
+  redirect(`/admin/${slug}#agent`)
 }
 
 export async function addDomainAction(form: FormData) {

@@ -18,9 +18,11 @@ export interface PilotCompany {
   /** Steps of the guided scan flow, in order (migration 20261209120000_pilot_flow.sql). */
   flow_steps: FlowStep[]
   video_url: string | null
+  /** Public product agent switched on by Finde staff (ADR 0018, decision 10). */
+  agent_enabled: boolean
 }
 
-const COLUMNS = 'id, name, website, brand_color, logo_path, status, flow_steps, video_url'
+const COLUMNS = 'id, name, website, brand_color, logo_path, status, flow_steps, video_url, agent_enabled'
 
 const toCompany = (row: unknown): PilotCompany | null =>
   row ? { ...(row as PilotCompany), flow_steps: cleanFlowSteps((row as PilotCompany).flow_steps) } : null

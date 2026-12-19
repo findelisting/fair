@@ -61,6 +61,8 @@ const PILOT_PREFIXES = ['/d/', '/r/', '/p/', '/f/', '/c/', '/o/', '/v/']
 export function pilotRoute(pathname: string): PilotRoute {
   if (pathname === '/') return { kind: 'home' }
   if (pathname === '/code-inactive') return { kind: 'pass', dashboard: false }
+  // Public product agent (ADR 0018). Exists on company hosts only.
+  if (pathname === '/api/ask') return { kind: 'pass', dashboard: false }
   const prefix = PILOT_PREFIXES.find((p) => pathname.startsWith(p) && pathname.length > p.length)
   if (!prefix) return { kind: 'none' }
   return { kind: 'pass', dashboard: prefix === '/d/' }

@@ -77,11 +77,11 @@ async function main() {
         visibility: 'public', status: 'approved', show_as_faq: true, ai: false,
       })
       const [{ id }] = await tx<{ id: string }[]>`
-        select public.save_knowledge(${CO}, null, 0, ${knowledge}::jsonb, array['zz-check-sku']) as id`
+        select public.save_knowledge(${CO}, null, 0, ${tx.json(JSON.parse(knowledge))}, array['zz-check-sku']) as id`
       check('knowledge refuses a mixed-company product list', await refused(
         `select public.save_knowledge('${CO}', '${id}', 1, '${knowledge}', array['zz-check-sku','zz-other-bar'])`,
         'Invalid product selection'))
-      await tx`select public.save_knowledge(${CO}, ${id}, 1, ${knowledge}::jsonb, array['zz-check-sku'])`
+      await tx`select public.save_knowledge(${CO}, ${id}, 1, ${tx.json(JSON.parse(knowledge))}, array['zz-check-sku'])`
       check('knowledge refuses an edit based on an older version', await refused(
         `select public.save_knowledge('${CO}', '${id}', 1, '${knowledge}', array['zz-check-sku'])`,
         'Stale version'))

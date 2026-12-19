@@ -47,3 +47,10 @@ test('PH-5: the demo gate covers the same paths as before', () => {
     expect(isGatedPath(p), p).toBe(false)
   }
 })
+
+test('PH-ASK: the public product agent endpoint exists on company hosts and is not behind the demo password (ADR 0018)', () => {
+  expect(pilotRoute('/api/ask')).toEqual({ kind: 'pass', dashboard: false })
+  expect(pilotRoute('/api/askx')).toEqual({ kind: 'none' })
+  expect(pilotRoute('/api/dashboard')).toEqual({ kind: 'none' })
+  expect(isGatedPath('/api/ask')).toBe(false)
+})

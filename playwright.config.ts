@@ -39,6 +39,8 @@ export default defineConfig({
         {
           command: `npx next dev -p ${port}`,
           url: baseURL,
+          // Product agent (ADR 0018): deterministic fake model, and room for many questions from one address.
+          env: { AGENT_PROVIDER: 'fake', AGENT_RATE_PER_MIN: '1000' },
           reuseExistingServer: !process.env.CI,
           timeout: 180_000,
         },
