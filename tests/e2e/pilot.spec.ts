@@ -107,3 +107,68 @@ test('E-PI-7: the fairafric demo is unchanged: home and the gated dashboard', as
   expect(dash.status()).toBe(307)
   expect(dash.headers()['location']).toContain('/login')
 })
+
+// Platform slice 2b (ADR 0016): draft products, extra photos and links.
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+
+async function upsertWithMedia(draftStatus: 'draft' | 'published') {
+  const { error } = await testDb().rpc('upsert_company', {
+    payload: {
+      company: { id: CO, name: 'E2E Test Foods', website: 'https://e2e.example', brand_color: '#123456', logo_path: null, status: 'active' },
+      market: { code: 'GH', name: 'Ghana' },
+      campaign: { id: `${CO}-pilot`, name: 'Pilot on-pack code', channel: 'wrapper', starts_on: '2026-12-01', ends_on: '2027-12-01' },
+      skus: [
+        { id: `${CO}-bar`, name: 'Test Bar', variety: '', format: '100 g', description: '', brand: 'E2E Brand', variant: '70% dark',
+          gtin: '4006381333931', category: 'Chocolate bar', publish_status: 'published' },
+        { id: `${CO}-draft`, name: 'Secret Bar', variety: '', format: '', description: '', publish_status: draftStatus },
+      ],
+      media: [
+        { sku_id: `${CO}-bar`, kind: 'image', url: 'https://e2e.example/extra.webp', label: null, position: 0 },
+        { sku_id: `${CO}-bar`, kind: 'link', url: 'https://e2e.example/recipes', label: 'Recipes', position: 0 },
+      ],
+      collections: [], collection_skus: [],
+      codes: [`${CO}-bar`, `${CO}-draft`].map((id) => ({
+        id, label: `${id}, on-pack`, target_type: 'product', sku_id: id, collection_id: null, target_url: null,
+        campaign_id: `${CO}-pilot`, market: 'GH', status: id.endsWith('draft') && draftStatus === 'draft' ? 'inactive' : 'active',
+      })),
+    },
+  })
+  if (error) throw new Error(`upsert: ${error.message}`)
+}
+
+test('E-PI-8: a draft product has no public page, and its code records nothing (P2B-2, P2B-3)', async ({ request }) => {
+  await upsertWithMedia('draft')
+  for (const path of [`/p/${CO}-draft`, `/f/${CO}-draft`, `/o/${CO}-draft`]) {
+    expect((await request.get(path, { headers: host(CO), maxRedirects: 0 })).status(), path).toBe(404)
+  }
+  const scan = await request.get(`/r/${CO}-draft`, { headers: { ...host(CO), 'user-agent': PHONE, 'accept-language': E2E_LANGUAGE }, maxRedirects: 0 })
+  expect(new URL(scan.headers()['location'], 'http://x').pathname).toBe('/code-inactive')
+  const { count } = await testDb().from('scan_events').select('id', { count: 'exact', head: true }).eq('code_id', `${CO}-draft`)
+  expect(count).toBe(0)
+  expect(await (await request.get('/', { headers: host(CO) })).text()).not.toContain('Secret Bar')
+
+  await upsertWithMedia('published')
+  expect((await request.get(`/p/${CO}-draft`, { headers: host(CO) })).status()).toBe(200)
+})
+
+test('E-PI-9: a published page shows brand, variant, extra photo and link, never the GTIN (P2B-5)', async ({ request }) => {
+  const html = await (await request.get(`/p/${CO}-bar`, { headers: host(CO) })).text()
+  expect(html).toContain('E2E Brand')
+  expect(html).toContain('70% dark')
+  expect(html).toContain('https://e2e.example/extra.webp')
+  expect(html).toContain(`/o/${CO}-bar?to=0`)
+  expect(html).toContain('Recipes')
+  expect(html).not.toContain('4006381333931')
+})
+
+test('E-PI-10: an extra link click is counted as a link and goes to the stored address (P2B-6)', async ({ request }) => {
+  const res = await request.get(`/o/${CO}-bar?to=0`, { headers: { ...host(CO), 'user-agent': PHONE }, maxRedirects: 0 })
+  expect(res.status()).toBe(302)
+  expect(res.headers()['location']).toMatch(/^https:\/\/e2e\.example\/recipes\?/)
+  expect(res.headers()['x-finde-click']).toBe('counted')
+  expect((await request.get(`/o/${CO}-bar?to=3`, { headers: host(CO), maxRedirects: 0 })).status()).toBe(404)
+  await expect.poll(async () => {
+    const { count } = await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('sku_id', `${CO}-bar`).eq('target', 'link')
+    return count
+  }).toBe(1)
+})

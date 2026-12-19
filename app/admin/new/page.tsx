@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CompanyForm } from '@/components/pilot/CompanyForm'
-import { saveCompanyAction } from '../actions'
+import { saveCompanyAction, uploadImageAction } from '../actions'
 
 // New pilot company (ADR 0015, step 4). Behind the demo password (proxy.ts).
 export const metadata: Metadata = { title: 'New company · Finde admin' }
@@ -16,7 +16,7 @@ export default function NewCompany() {
           Saving creates the subdomain, one QR code per product, the product pages with a feedback form, and the dashboard link.
         </p>
       </div>
-      <CompanyForm mode="new" action={saveCompanyAction} />
+      <CompanyForm mode="new" action={saveCompanyAction} uploadAction={uploadImageAction} />
     </main>
   )
 }

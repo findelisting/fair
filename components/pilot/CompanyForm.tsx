@@ -1,11 +1,13 @@
 'use client'
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, Plus, Trash2 } from 'lucide-react'
-import { slugify, MAX_PRODUCTS, DEFAULT_FLOW_STEPS, FLOW_STEPS, type FlowStep } from '@/lib/companyConfig'
+import { slugify, MAX_PRODUCTS, MAX_EXTRA_IMAGES, MAX_EXTRA_LINKS, DEFAULT_FLOW_STEPS, FLOW_STEPS, type FlowStep } from '@/lib/companyConfig'
 import type { SaveState } from '@/app/admin/actions'
+import type { UploadResult } from '@/lib/pilotAdmin'
 
-// Admin form for one pilot company (ADR 0015, step 4). Photos are shrunk in the browser
-// (longest side 1600 px, logo 600 px, WebP) before they are sent, so a dozen fit in one request.
+// Admin form for one pilot company (ADR 0015, step 4; product details ADR 0016). Photos are shrunk in the browser
+// (longest side 1600 px, logo 600 px, WebP), then uploaded one per request before the text is saved,
+// so a save never passes the host's request size limit.
 
 export const COUNTRIES: [string, string][] = [
   ['GH', 'Ghana'], ['NG', 'Nigeria'], ['CI', "Côte d'Ivoire"], ['KE', 'Kenya'], ['ZA', 'South Africa'], ['SN', 'Senegal'],
@@ -23,7 +25,18 @@ export interface FormProduct {
   imageUrl: string | null
   file: File | null
   preview: string | null
+  brand: string
+  variant: string
+  category: string
+  gtin: string
+  published: boolean
+  gallery: GalleryItem[]
+  links: { label: string; url: string }[]
 }
+
+interface GalleryItem { key: string; url: string | null; file: File | null; preview: string }
+
+export type InitialProduct = Omit<FormProduct, 'key' | 'file' | 'preview' | 'gallery'> & { gallery: string[] }
 
 export interface FormInitial {
   slug: string
@@ -34,7 +47,7 @@ export interface FormInitial {
   logoUrl: string | null
   flowSteps: FlowStep[]
   videoUrl: string
-  products: Omit<FormProduct, 'key' | 'file' | 'preview'>[]
+  products: InitialProduct[]
 }
 
 /** The steps of the guided scan flow, as the admin form explains them. */
@@ -46,10 +59,18 @@ const STEP_TEXT: Record<FlowStep, [string, string]> = {
 }
 
 type Action = (state: SaveState, form: FormData) => Promise<SaveState>
+type UploadAction = (form: FormData) => Promise<UploadResult>
 
 let keySeq = 0
 const nextKey = () => `p${++keySeq}`
-const emptyProduct = (): FormProduct => ({ key: nextKey(), id: '', name: '', description: '', format: '', link: '', imageUrl: null, file: null, preview: null })
+const emptyProduct = (): FormProduct => ({
+  key: nextKey(), id: '', name: '', description: '', format: '', link: '', imageUrl: null, file: null, preview: null,
+  brand: '', variant: '', category: '', gtin: '', published: true, gallery: [], links: [],
+})
+const fromInitial = (p: InitialProduct): FormProduct => ({
+  ...p, key: nextKey(), file: null, preview: p.imageUrl,
+  gallery: p.gallery.map((url) => ({ key: nextKey(), url, file: null, preview: url })),
+})
 
 async function shrink(file: File, max: number): Promise<File> {
   try {
@@ -74,9 +95,12 @@ function Problem({ text, id }: { text?: string; id: string }) {
   return text ? <p id={id} role="alert" className="text-sm font-medium text-red-700">{text}</p> : null
 }
 
-export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; initial?: FormInitial; action: Action }) {
+export function CompanyForm({ mode, initial, action, uploadAction }: {
+  mode: 'new' | 'edit'; initial?: FormInitial; action: Action; uploadAction: UploadAction
+}) {
   const [state, dispatch, pending] = useActionState(action, null)
-  const problems = state?.problems ?? {}
+  const [uploadProblems, setUploadProblems] = useState<Record<string, string> | null>(null)
+  const problems = uploadProblems ?? state?.problems ?? {}
   const [name, setName] = useState(initial?.name ?? '')
   const [slug, setSlug] = useState(initial?.slug ?? '')
   const [slugTouched, setSlugTouched] = useState(mode === 'edit')
@@ -86,7 +110,7 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
   const [logo, setLogo] = useState<{ file: File | null; preview: string | null }>({ file: null, preview: initial?.logoUrl ?? null })
   const [products, setProducts] = useState<FormProduct[]>(
     initial?.products.length
-      ? initial.products.map((p) => ({ ...p, key: nextKey(), file: null, preview: p.imageUrl }))
+      ? initial.products.map(fromInitial)
       : [emptyProduct()],
   )
   const [flowSteps, setFlowSteps] = useState<FlowStep[]>(initial?.flowSteps ?? DEFAULT_FLOW_STEPS)
@@ -95,26 +119,68 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
   const firstProblem = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (state?.problems && Object.keys(state.problems).length) firstProblem.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [state])
+    // Only when a new answer arrives (server save or upload), never on every keystroke.
+    const shown = uploadProblems ?? state?.problems
+    if (shown && Object.keys(shown).length) firstProblem.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [state, uploadProblems])
 
   const shownSlug = slugTouched ? slug : slugify(name)
   const update = (i: number, patch: Partial<FormProduct>) => setProducts((ps) => ps.map((p, k) => (k === i ? { ...p, ...patch } : p)))
 
+  /** Uploads one picked photo; returns its stored URL, or records a problem under `key`. */
+  async function put(file: File, max: number, key: string, found: Record<string, string>): Promise<string | null> {
+    const fd = new FormData()
+    fd.set('slug', mode === 'edit' ? (initial?.slug ?? '') : shownSlug)
+    fd.set('mode', mode)
+    fd.set('file', await shrink(file, max))
+    try {
+      const r = await uploadAction(fd)
+      if (r.ok) return r.url
+      found[key] = r.problem
+    } catch {
+      found[key] = 'Upload failed. Check the connection and try again.'
+    }
+    return null
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
+    setUploadProblems(null)
+    const found: Record<string, string> = {}
+    let logoUrl = logo.file ? null : logo.preview
+    if (logo.file) {
+      logoUrl = await put(logo.file, 600, 'logo', found)
+      if (logoUrl) setLogo({ file: null, preview: logoUrl })
+    }
+    const sent = [...products]
+    for (let i = 0; i < sent.length; i++) {
+      const p = sent[i]
+      let imageUrl = p.file ? null : p.imageUrl
+      if (p.file) imageUrl = await put(p.file, 1600, `products.${i}.image`, found)
+      const gallery: GalleryItem[] = []
+      for (const g of p.gallery) {
+        const url = g.file ? await put(g.file, 1600, `products.${i}.gallery`, found) : g.url
+        gallery.push(url ? { ...g, url, file: null, preview: url } : g)
+      }
+      sent[i] = imageUrl && p.file ? { ...p, imageUrl, file: null, preview: imageUrl, gallery } : { ...p, gallery }
+    }
+    // Keep what was uploaded, so a second try does not upload the same photos again.
+    setProducts(sent)
+    if (Object.keys(found).length) {
+      setUploadProblems(found)
+      setBusy(false)
+      return
+    }
     const fd = new FormData()
     fd.set('data', JSON.stringify({
-      mode, original: initial?.slug, slug: shownSlug, name, website, market, brandColor, flowSteps, videoUrl,
-      logoUrl: logo.file ? null : logo.preview,
-      products: products.map((p) => ({ id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.file ? null : p.imageUrl })),
+      mode, original: initial?.slug, slug: shownSlug, name, website, market, brandColor, flowSteps, videoUrl, logoUrl,
+      products: sent.map((p) => ({
+        id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.imageUrl,
+        brand: p.brand, variant: p.variant, category: p.category, gtin: p.gtin, published: p.published,
+        gallery: p.gallery.map((g) => g.url).filter(Boolean), links: p.links,
+      })),
     }))
-    if (logo.file) fd.set('logo', await shrink(logo.file, 600))
-    for (let i = 0; i < products.length; i++) {
-      const f = products[i].file
-      if (f) fd.set(`image.${i}`, await shrink(f, 1600))
-    }
     setBusy(false)
     startTransition(() => dispatch(fd))
   }
@@ -248,6 +314,19 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
               onPick={(file) => update(i, { file, preview: URL.createObjectURL(file) })}
               onClear={() => update(i, { file: null, preview: null, imageUrl: null })}
             />
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-canvas px-3.5 py-3 ring-1 ring-inset ring-line has-[:checked]:ring-green">
+              <input
+                type="checkbox" checked={p.published} onChange={(e) => update(i, { published: e.target.checked })}
+                className="mt-1 h-4 w-4 accent-green" data-testid="product-published"
+              />
+              <span>
+                <span className="block font-semibold">Published</span>
+                <span className="block text-sm text-ink-secondary">
+                  Off = draft: the product page is hidden and its QR code shows &ldquo;no longer active&rdquo; until you publish.
+                </span>
+              </span>
+            </label>
+            <ProductDetails i={i} p={p} problems={problems} update={(patch) => update(i, patch)} />
           </fieldset>
         ))}
         {products.length < MAX_PRODUCTS && (
@@ -264,6 +343,108 @@ export function CompanyForm({ mode, initial, action }: { mode: 'new' | 'edit'; i
         </button>
       </div>
     </form>
+  )
+}
+
+function ProductDetails({ i, p, problems, update }: {
+  i: number; p: FormProduct; problems: Record<string, string>; update: (patch: Partial<FormProduct>) => void
+}) {
+  const filled = !!(p.brand || p.variant || p.category || p.gtin || p.gallery.length || p.links.length)
+  const hasProblem = Object.keys(problems).some((k) => /^(brand|variant|category|gtin|gallery|links)\b/.test(k.slice(`products.${i}.`.length)) && k.startsWith(`products.${i}.`))
+  const text = (key: 'brand' | 'variant' | 'category' | 'gtin', title: string, placeholder: string, extra: object = {}) => (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`p${i}-${key}`} className={label}>{title}</label>
+      <input
+        id={`p${i}-${key}`} value={p[key]} onChange={(e) => update({ [key]: e.target.value })} placeholder={placeholder}
+        className={field} aria-invalid={!!problems[`products.${i}.${key}`]} {...extra}
+      />
+      <Problem id={`p${i}-${key}-problem`} text={problems[`products.${i}.${key}`]} />
+    </div>
+  )
+  return (
+    <details open={filled || hasProblem} className="group rounded-xl ring-1 ring-inset ring-line">
+      <summary className="cursor-pointer list-none px-3.5 py-3 font-semibold marker:hidden" data-testid="product-details-toggle">
+        More details <span className="font-normal text-ink-secondary">(brand, barcode, extra photos and links)</span>
+      </summary>
+      <div className="flex flex-col gap-4 px-3.5 pb-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {text('brand', 'Brand (optional)', 'Empty = company name')}
+          {text('variant', 'Variant (optional)', '70% dark')}
+          {text('category', 'Category (optional)', 'Chocolate bar')}
+          {text('gtin', 'GTIN / barcode (optional)', '8, 12, 13 or 14 digits', { inputMode: 'numeric' })}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className={label}>Extra photos (optional, up to {MAX_EXTRA_IMAGES})</span>
+          <div className="flex flex-wrap items-center gap-3">
+            {p.gallery.map((g, k) => (
+              <span key={g.key} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local preview or storage URL */}
+                <img src={g.preview} alt="" className="h-20 w-20 rounded-xl object-cover ring-1 ring-inset ring-line" data-testid="gallery-preview" />
+                <button
+                  type="button" aria-label={`Remove extra photo ${k + 1}`}
+                  onClick={() => update({ gallery: p.gallery.filter((_, n) => n !== k) })}
+                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-surface text-ink-secondary ring-1 ring-line hover:text-red-700"
+                >
+                  <Trash2 aria-hidden className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
+            {p.gallery.length < MAX_EXTRA_IMAGES && (
+              <label htmlFor={`p${i}-gallery`} className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full bg-canvas px-4 text-sm font-semibold ring-1 ring-inset ring-line hover:ring-green">
+                <ImagePlus aria-hidden className="h-4 w-4" /> Add photo
+                <input
+                  id={`p${i}-gallery`} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) update({ gallery: [...p.gallery, { key: nextKey(), url: null, file: f, preview: URL.createObjectURL(f) }] })
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <Problem id={`p${i}-gallery-problem`} text={problems[`products.${i}.gallery`]} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className={label}>Extra links (optional, up to {MAX_EXTRA_LINKS})</span>
+          {p.links.map((l, k) => (
+            <div key={k} className="grid gap-2 sm:grid-cols-[10rem_1fr_auto]" data-testid="link-fields">
+              <div>
+                <input
+                  aria-label={`Link ${k + 1} label`} value={l.label} placeholder="Recipes" maxLength={40}
+                  onChange={(e) => update({ links: p.links.map((x, n) => (n === k ? { ...x, label: e.target.value } : x)) })}
+                  className={field} aria-invalid={!!problems[`products.${i}.links.${k}.label`]}
+                />
+                <Problem id={`p${i}-l${k}-label-problem`} text={problems[`products.${i}.links.${k}.label`]} />
+              </div>
+              <div>
+                <input
+                  aria-label={`Link ${k + 1} address`} value={l.url} placeholder="https://..." inputMode="url"
+                  onChange={(e) => update({ links: p.links.map((x, n) => (n === k ? { ...x, url: e.target.value } : x)) })}
+                  className={field} aria-invalid={!!problems[`products.${i}.links.${k}.url`]}
+                />
+                <Problem id={`p${i}-l${k}-url-problem`} text={problems[`products.${i}.links.${k}.url`]} />
+              </div>
+              <button
+                type="button" aria-label={`Remove link ${k + 1}`} onClick={() => update({ links: p.links.filter((_, n) => n !== k) })}
+                className="inline-flex min-h-11 items-center justify-center px-2 text-ink-secondary hover:text-red-700"
+              >
+                <Trash2 aria-hidden className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {p.links.length < MAX_EXTRA_LINKS && (
+            <button
+              type="button" onClick={() => update({ links: [...p.links, { label: '', url: '' }] })}
+              className="inline-flex min-h-10 w-fit items-center gap-1 rounded-full bg-canvas px-4 text-sm font-semibold ring-1 ring-inset ring-line hover:ring-green"
+            >
+              <Plus aria-hidden className="h-4 w-4" /> Add link
+            </button>
+          )}
+          <Problem id={`p${i}-links-problem`} text={problems[`products.${i}.links`]} />
+        </div>
+      </div>
+    </details>
   )
 }
 

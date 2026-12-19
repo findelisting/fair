@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { DEFAULT_FLOW_STEPS, cleanFlowSteps, dashboardUrl, httpsUrl, parseCompanyInput, productIdFor, slugify, toCompanyPayload, type CompanyInput, type RawCompany } from '../../lib/companyConfig'
+import { DEFAULT_FLOW_STEPS, cleanFlowSteps, cleanGtin, dashboardUrl, httpsUrl, parseCompanyInput, productIdFor, slugify, toCompanyPayload, type CompanyInput, type RawCompany } from '../../lib/companyConfig'
 
 const valid = (): RawCompany => ({
   slug: '',
@@ -108,4 +108,62 @@ test('CO-12: video link must be https; empty means no video', () => {
   expect(problems({ ...valid(), videoUrl: 'javascript:alert(1)' })).toHaveProperty('videoUrl')
   const p = toCompanyPayload(ok({ ...valid(), flowSteps: ['rate'], videoUrl: 'https://vimeo.com/1' }), new Date('2026-12-02T10:00:00Z'), () => 'Ghana')
   expect(p.company).toMatchObject({ flow_steps: ['rate'], video_url: 'https://vimeo.com/1' })
+})
+
+// Platform slice 2b (ADR 0016): product identity, draft or published, extra photos and links.
+
+test('CO-13: GTIN: 8, 12, 13 or 14 digits with a valid GS1 check digit; spaces ignored', () => {
+  expect(cleanGtin('4006381333931')).toBe('4006381333931')
+  expect(cleanGtin('4006 3813 3393 1')).toBe('4006381333931')
+  expect(cleanGtin('96385074')).toBe('96385074')
+  expect(cleanGtin('036000291452')).toBe('036000291452')
+  expect(cleanGtin('10614141000415')).toBe('10614141000415')
+  expect(cleanGtin('4006381333932')).toBeNull()
+  expect(cleanGtin('123456789')).toBeNull()
+  expect(cleanGtin('40063813339a1')).toBeNull()
+  expect(problems({ ...valid(), products: [{ name: 'Bar', gtin: '4006381333932' }] })).toHaveProperty(['products.0.gtin'])
+  expect(problems({ ...valid(), products: [{ name: 'Bar', gtin: '4006381333931' }, { name: 'Jar', gtin: '4006381333931' }] }))
+    .toHaveProperty(['products.1.gtin'], 'Two products have the same GTIN.')
+})
+
+test('CO-14: brand, variant, category: trimmed, optional, length-limited; products are published unless switched off', () => {
+  const c = ok({ ...valid(), products: [{ name: 'Bar', brand: ' Acme ', variant: '70% dark', category: 'Chocolate bar' }, { name: 'Jar', published: false }] })
+  expect(c.products[0]).toMatchObject({ brand: 'Acme', variant: '70% dark', category: 'Chocolate bar', gtin: '', published: true, gallery: [], links: [] })
+  expect(c.products[1]).toMatchObject({ brand: '', published: false })
+  const p = problems({ ...valid(), products: [{ name: 'Bar', brand: 'b'.repeat(81), variant: 'v'.repeat(41), category: 'c'.repeat(41) }] })
+  expect(Object.keys(p).sort()).toEqual(['products.0.brand', 'products.0.category', 'products.0.variant'])
+})
+
+test('CO-15: extra photos and links: at most 4 each, https only, every link needs a label', () => {
+  const img = (n: number) => `https://cdn.example/${n}.webp`
+  const c = ok({ ...valid(), products: [{ name: 'Bar', gallery: [img(1), img(2)], links: [{ label: ' Recipes ', url: 'acme.example/recipes' }] }] })
+  expect(c.products[0].gallery).toEqual([img(1), img(2)])
+  expect(c.products[0].links).toEqual([{ label: 'Recipes', url: 'https://acme.example/recipes' }])
+  expect(problems({ ...valid(), products: [{ name: 'Bar', gallery: [1, 2, 3, 4, 5].map(img) }] })).toHaveProperty(['products.0.gallery'])
+  const five = [1, 2, 3, 4, 5].map((n) => ({ label: `L${n}`, url: `https://acme.example/${n}` }))
+  expect(problems({ ...valid(), products: [{ name: 'Bar', links: five }] })).toHaveProperty(['products.0.links'])
+  const bad = problems({ ...valid(), products: [{ name: 'Bar', links: [{ label: '', url: 'http://acme.example' }] }] })
+  expect(bad).toHaveProperty(['products.0.links.0.label'])
+  expect(bad).toHaveProperty(['products.0.links.0.url'])
+})
+
+test('CO-16: payload: a draft product keeps its code off; media rows in order, per product', () => {
+  const c = ok({
+    ...valid(),
+    products: [
+      { name: 'Dark Bar', gtin: '4006381333931', variant: '70%', gallery: ['https://cdn.example/a.webp', 'https://cdn.example/b.webp'], links: [{ label: 'Recipes', url: 'https://acme.example/r' }] },
+      { name: 'Honey Jar', published: false },
+    ],
+  })
+  const p = toCompanyPayload(c, new Date('2026-12-19T10:00:00Z'), () => 'Ghana')
+  expect(p.skus[0]).toMatchObject({ gtin: '4006381333931', variant: '70%', publish_status: 'published' })
+  expect(p.skus[1]).toMatchObject({ publish_status: 'draft' })
+  expect(p.codes.map((x) => x.status)).toEqual(['active', 'inactive'])
+  expect(p.media).toEqual([
+    { sku_id: 'acme-foods-dark-bar', kind: 'image', url: 'https://cdn.example/a.webp', label: null, position: 0 },
+    { sku_id: 'acme-foods-dark-bar', kind: 'image', url: 'https://cdn.example/b.webp', label: null, position: 1 },
+    { sku_id: 'acme-foods-dark-bar', kind: 'link', url: 'https://acme.example/r', label: 'Recipes', position: 0 },
+  ])
+  const paused = toCompanyPayload({ ...c, active: false }, new Date('2026-12-19T10:00:00Z'), () => 'Ghana')
+  expect(paused.codes.map((x) => x.status)).toEqual(['inactive', 'inactive'])
 })

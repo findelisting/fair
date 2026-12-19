@@ -70,7 +70,7 @@ export interface PilotProduct {
 export async function pilotProducts(company: string): Promise<PilotProduct[]> {
   const { data, error } = await supabaseServer()
     .from('skus').select('id, name, description, format, image_path')
-    .eq('company_id', company).eq('status', 'active').order('id')
+    .eq('company_id', company).eq('status', 'active').eq('publish_status', 'published').order('id')
   if (error) throw new Error(`product lookup failed: ${error.message}`)
   return (data ?? []) as PilotProduct[]
 }
@@ -82,26 +82,43 @@ export interface PilotSku {
   format: string
   image_path: string | null
   link: string | null
+  brand: string | null
+  variant: string | null
+  /** Extra photos, in order (ADR 0016). */
+  gallery: string[]
+  /** Extra links, in order; position is what /o/<sku>?to=<n> takes. */
+  links: { label: string; url: string; position: number }[]
   campaign_id: string | null
   market: string | null
 }
 
-/** An active product of the host's pilot company, with its code's campaign and market. Null on any other host. */
+/** An active, published product of the host's pilot company, with its code's campaign and market and its extra
+ * photos and links. Null on any other host, and for a draft (ADR 0016, decision 3). */
 export async function hostPilotSku(skuId: string): Promise<{ company: PilotCompany; sku: PilotSku } | null> {
   const host = await hostCompanyId()
   if (!host || !/^[a-z0-9-]{2,60}$/.test(skuId)) return null
   const company = await pilotCompany(host)
   if (!company || company.status !== 'active') return null
   const db = supabaseServer()
-  const [{ data: sku, error }, { data: code }] = await Promise.all([
-    db.from('skus').select('id, name, description, format, image_path, link')
-      .eq('id', skuId).eq('company_id', host).eq('status', 'active').maybeSingle(),
+  const [{ data: sku, error }, { data: code }, { data: media }] = await Promise.all([
+    db.from('skus').select('id, name, description, format, image_path, link, brand, variant')
+      .eq('id', skuId).eq('company_id', host).eq('status', 'active').eq('publish_status', 'published').maybeSingle(),
     db.from('codes').select('campaign_id, market').eq('sku_id', skuId).eq('company_id', host).limit(1).maybeSingle(),
+    db.from('product_media').select('kind, url, label, position').eq('sku_id', skuId).eq('company_id', host).order('position'),
   ])
   if (error) throw new Error(`product lookup failed: ${error.message}`)
   if (!sku) return null
   const c = code as { campaign_id: string; market: string } | null
-  return { company, sku: { ...(sku as Omit<PilotSku, 'campaign_id' | 'market'>), campaign_id: c?.campaign_id ?? null, market: c?.market ?? null } }
+  const m = (media ?? []) as { kind: string; url: string; label: string | null; position: number }[]
+  return {
+    company,
+    sku: {
+      ...(sku as Omit<PilotSku, 'campaign_id' | 'market' | 'gallery' | 'links'>),
+      gallery: m.filter((x) => x.kind === 'image').map((x) => x.url),
+      links: m.filter((x) => x.kind === 'link').map((x) => ({ label: x.label ?? '', url: x.url, position: x.position })),
+      campaign_id: c?.campaign_id ?? null, market: c?.market ?? null,
+    },
+  }
 }
 
 /** Most rows read per table for one dashboard. A pilot has far fewer; above this, the newest rows count. */

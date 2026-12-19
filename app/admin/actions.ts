@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { SESSION_COOKIE, gateConfig, verifySession } from '@/lib/session'
-import { deleteCompany, loadCompany, renewDashboardLink, saveCompany, setActive } from '@/lib/pilotAdmin'
+import { deleteCompany, loadCompany, renewDashboardLink, saveCompany, setActive, uploadImage, type UploadResult } from '@/lib/pilotAdmin'
 import { addDomain } from '@/lib/vercelDomains'
 import { companyHost } from '@/lib/pilotAdmin'
 
@@ -29,6 +29,12 @@ export async function saveCompanyAction(_prev: SaveState, form: FormData): Promi
   if (!r.ok) return { problems: r.problems }
   revalidatePath('/admin')
   redirect(`/admin/${r.slug}`)
+}
+
+/** One photo per call (ADR 0016, decision 7). Returns the stored URL or a problem to show next to the field. */
+export async function uploadImageAction(form: FormData): Promise<UploadResult> {
+  await requireAdmin()
+  return uploadImage(form)
 }
 
 export async function renewLinkAction(form: FormData) {

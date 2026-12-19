@@ -48,6 +48,13 @@ export interface AdminProduct {
   format: string
   link: string
   imageUrl: string | null
+  brand: string
+  variant: string
+  category: string
+  gtin: string
+  published: boolean
+  gallery: string[]
+  links: { label: string; url: string }[]
 }
 
 export interface AdminCompany {
@@ -70,10 +77,13 @@ export async function loadCompany(slug: string): Promise<AdminCompany | null> {
     .select('id, name, website, brand_color, logo_path, status, flow_steps, video_url, dashboard_token_enc').eq('id', slug).eq('kind', 'pilot').maybeSingle()
   if (error) throw new Error(`company: ${error.message}`)
   if (!c) return null
-  const [{ data: skus }, { data: code }] = await Promise.all([
-    db.from('skus').select('id, name, description, format, link, image_path').eq('company_id', slug).eq('status', 'active').order('id'),
+  const [{ data: skus }, { data: code }, { data: media }] = await Promise.all([
+    db.from('skus').select('id, name, description, format, link, image_path, brand, variant, category, gtin, publish_status')
+      .eq('company_id', slug).eq('status', 'active').order('id'),
     db.from('codes').select('market').eq('company_id', slug).limit(1).maybeSingle(),
+    db.from('product_media').select('sku_id, kind, url, label, position').eq('company_id', slug).order('position'),
   ])
+  const mediaOf = (sku: string, kind: 'image' | 'link') => (media ?? []).filter((m) => m.sku_id === sku && m.kind === kind)
   const token = openToken(c.dashboard_token_enc)
   return {
     id: c.id, name: c.name, website: c.website ?? '', brandColor: c.brand_color, logoUrl: c.logo_path,
@@ -83,6 +93,10 @@ export async function loadCompany(slug: string): Promise<AdminCompany | null> {
     products: (skus ?? []).map((s) => ({
       id: s.id.slice(slug.length + 1), code: s.id, name: s.name, description: s.description ?? '', format: s.format ?? '',
       link: s.link ?? c.website ?? '', imageUrl: s.image_path,
+      brand: s.brand ?? '', variant: s.variant ?? '', category: s.category ?? '', gtin: s.gtin ?? '',
+      published: s.publish_status !== 'draft',
+      gallery: mediaOf(s.id, 'image').map((m) => m.url),
+      links: mediaOf(s.id, 'link').map((m) => ({ label: m.label ?? '', url: m.url })),
     })),
   }
 }
@@ -112,12 +126,33 @@ async function upload(slug: string, file: File): Promise<string | { problem: str
 
 const fileOf = (v: FormDataEntryValue | null) => (v instanceof File && v.size > 0 ? v : null)
 
+export type UploadResult = { ok: true; url: string } | { ok: false; problem: string }
+
+/**
+ * Stores one photo for the admin form (ADR 0016, decision 7): one photo per request, so a save never
+ * passes the host's request size limit. Form fields: slug, mode ("new" or "edit"), file.
+ * A new company's photos are only taken while its subdomain is still free.
+ */
+export async function uploadImage(form: FormData): Promise<UploadResult> {
+  const slug = String(form.get('slug') ?? '')
+  if (!/^[a-z0-9][a-z0-9-]{1,19}$/.test(slug)) return { ok: false, problem: 'Fix the subdomain first.' }
+  const file = fileOf(form.get('file'))
+  if (!file) return { ok: false, problem: 'No image was sent.' }
+  const { data: existing, error } = await supabaseServer().from('companies').select('kind').eq('id', slug).maybeSingle()
+  if (error) return { ok: false, problem: `Database error: ${error.message}` }
+  if (form.get('mode') === 'edit' ? existing?.kind !== 'pilot' : existing) {
+    return { ok: false, problem: form.get('mode') === 'edit' ? 'This company no longer exists.' : 'This subdomain is taken. Pick another.' }
+  }
+  const r = await upload(slug, file)
+  return typeof r === 'string' ? { ok: true, url: r } : { ok: false, problem: r.problem }
+}
+
 export type SaveResult = { ok: true; slug: string } | { ok: false; problems: Record<string, string> }
 
 /**
  * Creates (mode "new") or updates (mode "edit") a pilot company from the admin form.
- * The form sends its text fields as JSON in "data", and files as "logo" and "image.<index>".
- * Text is validated before any upload, so a typo never leaves stray files behind.
+ * The form sends its text fields as JSON in "data". Photos were uploaded before, one by one (uploadImage),
+ * and arrive here as URLs in the company's own folder.
  */
 export async function saveCompany(form: FormData): Promise<SaveResult> {
   let raw: RawCompany & { mode?: string; original?: string }
@@ -137,28 +172,28 @@ export async function saveCompany(form: FormData): Promise<SaveResult> {
   const own = `${process.env.SUPABASE_URL?.replace(/\/+$/, '')}/storage/v1/object/public/${BUCKET}/${company.id}/`
   const foreign = (u: string | null) => u !== null && !u.startsWith(own)
   if (foreign(company.logoUrl)) company.logoUrl = null
-  for (const p of company.products) if (foreign(p.imageUrl)) p.imageUrl = null
+  for (const p of company.products) {
+    if (foreign(p.imageUrl)) p.imageUrl = null
+    p.gallery = p.gallery.filter((u) => !foreign(u))
+  }
 
   const { data: existing, error: readError } = await db.from('companies').select('id, kind').eq('id', company.id).maybeSingle()
   if (readError) return { ok: false, problems: { form: `Database error: ${readError.message}` } }
   if (!editing && existing) return { ok: false, problems: { slug: 'This subdomain is taken. Pick another.' } }
   if (editing && (!existing || existing.kind !== 'pilot')) return { ok: false, problems: { form: 'This company no longer exists.' } }
 
-  const problems: Record<string, string> = {}
-  const logo = fileOf(form.get('logo'))
-  if (logo) {
-    const r = await upload(company.id, logo)
-    if (typeof r === 'string') company.logoUrl = r
-    else problems.logo = r.problem
+  // A GTIN must be unique within the company, products removed from the form included (they keep their row).
+  const gtins = company.products.filter((p) => p.gtin).map((p) => p.gtin)
+  if (gtins.length) {
+    const ours = new Set(company.products.map((p) => skuId(company.id, p.id)))
+    const { data: taken } = await db.from('skus').select('id, gtin').eq('company_id', company.id).in('gtin', gtins)
+    const clash = (taken ?? []).filter((t) => !ours.has(t.id)).map((t) => t.gtin)
+    const problems: Record<string, string> = {}
+    company.products.forEach((p, i) => {
+      if (p.gtin && clash.includes(p.gtin)) problems[`products.${i}.gtin`] = 'A removed product of this company still has this GTIN.'
+    })
+    if (Object.keys(problems).length) return { ok: false, problems }
   }
-  for (let i = 0; i < company.products.length; i++) {
-    const f = fileOf(form.get(`image.${i}`))
-    if (!f) continue
-    const r = await upload(company.id, f)
-    if (typeof r === 'string') company.products[i].imageUrl = r
-    else problems[`products.${i}.image`] = r.problem
-  }
-  if (Object.keys(problems).length) return { ok: false, problems }
 
   const regions = new Intl.DisplayNames(['en'], { type: 'region' })
   const payload = toCompanyPayload(company, new Date(), (code) => regions.of(code) ?? code)
@@ -190,7 +225,8 @@ export async function setActive(slug: string, active: boolean): Promise<void> {
   const status = active ? 'active' : 'inactive'
   const { error } = await db.from('companies').update({ status }).eq('id', slug).eq('kind', 'pilot')
   if (error) throw new Error(`status: ${error.message}`)
-  const { data: skus } = await db.from('skus').select('id').eq('company_id', slug).eq('status', 'active')
+  // Draft products keep their code off (ADR 0016, decision 3).
+  const { data: skus } = await db.from('skus').select('id').eq('company_id', slug).eq('status', 'active').eq('publish_status', 'published')
   const live = (skus ?? []).map((s) => s.id)
   const { error: codeError } = await db.from('codes').update({ status }).eq('company_id', slug).in('id', live.length ? live : ['-'])
   if (codeError) throw new Error(`codes: ${codeError.message}`)
@@ -210,11 +246,15 @@ async function removeUnusedImages(slug: string): Promise<void> {
   const storage = db.storage.from(BUCKET)
   const { data: files } = await storage.list(slug, { limit: 200 })
   if (!files?.length) return
-  const [{ data: skus }, { data: co }] = await Promise.all([
+  const [{ data: skus }, { data: co }, { data: media }] = await Promise.all([
     db.from('skus').select('image_path').eq('company_id', slug).eq('status', 'active'),
     db.from('companies').select('logo_path').eq('id', slug).maybeSingle(),
+    db.from('product_media').select('url').eq('company_id', slug).eq('kind', 'image'),
   ])
-  const used = new Set([...(skus ?? []).map((s) => s.image_path), co?.logo_path].filter(Boolean).map((u) => String(u).split('/').pop()))
+  const used = new Set(
+    [...(skus ?? []).map((s) => s.image_path), ...(media ?? []).map((m) => m.url), co?.logo_path]
+      .filter(Boolean).map((u) => String(u).split('/').pop()),
+  )
   const unused = files.filter((f) => !used.has(f.name)).map((f) => `${slug}/${f.name}`)
   if (unused.length) await storage.remove(unused)
 }

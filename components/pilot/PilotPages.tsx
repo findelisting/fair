@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, ExternalLink, MessageSquareHeart, Package } from 'lucide-react'
 import type { PilotCompany, PilotSku } from '@/lib/pilotCompany'
+import { ExtraMedia } from './ScanFlow'
 
 // Shopper pages for pilot companies (ADR 0015, step 5): product, and thank-you after feedback.
 // Plain <a> links everywhere, never next/link: no prefetch, so no fake page views or clicks.
@@ -37,10 +38,12 @@ export function PilotProductPage({ company, sku, feedbackHref }: { company: Pilo
         <div className="flex flex-col gap-5 md:w-1/2 md:pt-4">
           <CompanyMark company={company} />
           <div>
+            {sku.brand && sku.brand !== company.name && <p className="text-sm font-semibold text-ink-secondary">{sku.brand}</p>}
             <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight" data-testid="pilot-product-name">{sku.name}</h1>
-            {sku.format && <p className="mt-2 text-ink-secondary">{sku.format}</p>}
+            {(sku.variant || sku.format) && <p className="mt-2 text-ink-secondary">{[sku.variant, sku.format].filter(Boolean).join(' · ')}</p>}
           </div>
           {sku.description && <p className="leading-relaxed text-ink-secondary">{sku.description}</p>}
+          <ExtraMedia sku={{ name: sku.name, gallery: sku.gallery, links: sku.links.map((l) => ({ label: l.label, href: `/o/${sku.id}?to=${l.position}` })) }} />
           <div className="flex flex-col gap-3">
             <a
               href={feedbackHref}

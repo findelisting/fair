@@ -4,6 +4,9 @@
 
 export const PILOT_CAMPAIGN_DAYS = 365
 export const MAX_PRODUCTS = 12
+/** Extra photos and extra links per product (ADR 0016). */
+export const MAX_EXTRA_IMAGES = 4
+export const MAX_EXTRA_LINKS = 4
 
 /** Subdomains a pilot company may never take. */
 export const RESERVED_SLUGS = new Set([
@@ -44,6 +47,28 @@ export interface ProductInput {
   link: string
   /** Public URL of the uploaded photo, or null. */
   imageUrl: string | null
+  /** Empty means the company name is shown (ADR 0016). */
+  brand: string
+  variant: string
+  category: string
+  /** Digits only, check digit verified, or '' when not given. */
+  gtin: string
+  /** false = draft: no public page, code inactive. */
+  published: boolean
+  /** Extra photos (public storage URLs), at most MAX_EXTRA_IMAGES. */
+  gallery: string[]
+  /** Extra links, at most MAX_EXTRA_LINKS. */
+  links: { label: string; url: string }[]
+}
+
+/** GTIN-8, -12, -13 or -14 with a valid GS1 check digit. Spaces are ignored. Returns the digits, or null. */
+export function cleanGtin(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.replace(/\s+/g, '') : ''
+  if (!/^(\d{8}|\d{12,14})$/.test(s)) return null
+  const digits = s.split('').map(Number)
+  const check = digits.pop()!
+  const sum = digits.reverse().reduce((acc, d, i) => acc + d * (i % 2 === 0 ? 3 : 1), 0)
+  return (10 - (sum % 10)) % 10 === check ? s : null
 }
 
 export interface CompanyInput {
@@ -96,7 +121,11 @@ export interface RawCompany {
   logoUrl?: unknown
   flowSteps?: unknown
   videoUrl?: unknown
-  products: { id?: unknown; name: unknown; description?: unknown; format?: unknown; link?: unknown; imageUrl?: unknown }[]
+  products: {
+    id?: unknown; name: unknown; description?: unknown; format?: unknown; link?: unknown; imageUrl?: unknown
+    brand?: unknown; variant?: unknown; category?: unknown; gtin?: unknown; published?: unknown
+    gallery?: unknown; links?: unknown
+  }[]
 }
 
 /**
@@ -148,12 +177,39 @@ export function parseCompanyInput(raw: RawCompany): InputResult {
     const link = rawLink ? httpsUrl(rawLink) : website
     if (rawLink && !link) problems[`products.${i}.link`] = 'Enter an https:// address.'
     const imageUrl = p.imageUrl == null || p.imageUrl === '' ? null : httpsUrl(p.imageUrl)
-    return { id, name: pname, description, format, link: link ?? '', imageUrl }
+    const brand = str(p.brand)
+    if (brand.length > 80) problems[`products.${i}.brand`] = 'At most 80 characters.'
+    const variant = str(p.variant)
+    if (variant.length > 40) problems[`products.${i}.variant`] = 'At most 40 characters.'
+    const category = str(p.category)
+    if (category.length > 40) problems[`products.${i}.category`] = 'At most 40 characters.'
+    const rawGtin = str(p.gtin)
+    const gtin = rawGtin ? cleanGtin(rawGtin) : ''
+    if (gtin === null) problems[`products.${i}.gtin`] = 'Enter 8, 12, 13 or 14 digits with a valid check digit.'
+    const rawGallery = Array.isArray(p.gallery) ? p.gallery : []
+    if (rawGallery.length > MAX_EXTRA_IMAGES) problems[`products.${i}.gallery`] = `At most ${MAX_EXTRA_IMAGES} extra photos.`
+    const gallery = rawGallery.map(httpsUrl).filter((u): u is string => u !== null).slice(0, MAX_EXTRA_IMAGES)
+    const rawLinks = Array.isArray(p.links) ? (p.links as { label?: unknown; url?: unknown }[]) : []
+    if (rawLinks.length > MAX_EXTRA_LINKS) problems[`products.${i}.links`] = `At most ${MAX_EXTRA_LINKS} links.`
+    const links = rawLinks.slice(0, MAX_EXTRA_LINKS).map((l, k) => {
+      const label = str(l?.label)
+      const url = httpsUrl(l?.url)
+      if (!label || label.length > 40) problems[`products.${i}.links.${k}.label`] = 'Enter a label (at most 40 characters).'
+      if (!url) problems[`products.${i}.links.${k}.url`] = 'Enter an https:// address.'
+      return { label, url: url ?? '' }
+    })
+    return {
+      id, name: pname, description, format, link: link ?? '', imageUrl,
+      brand, variant, category, gtin: gtin ?? '', published: p.published !== false, gallery, links,
+    }
   })
   const seen = new Set<string>()
+  const gtins = new Set<string>()
   products.forEach((p, i) => {
     if (seen.has(p.id)) problems[`products.${i}.name`] = 'Two products have the same id.'
     seen.add(p.id)
+    if (p.gtin && gtins.has(p.gtin)) problems[`products.${i}.gtin`] = 'Two products have the same GTIN.'
+    if (p.gtin) gtins.add(p.gtin)
   })
 
   if (Object.keys(problems).length) return { ok: false, problems }
@@ -175,7 +231,11 @@ export interface CompanyPayload {
   }
   market: { code: string; name: string }
   campaign: { id: string; name: string; channel: 'wrapper'; starts_on: string; ends_on: string }
-  skus: { id: string; name: string; variety: string; format: string; description: string; image_path: string | null; link: string }[]
+  skus: {
+    id: string; name: string; variety: string; format: string; description: string; image_path: string | null; link: string
+    brand: string; gtin: string; category: string; variant: string; publish_status: 'draft' | 'published'
+  }[]
+  media: { sku_id: string; kind: 'image' | 'link'; url: string; label: string | null; position: number }[]
   collections: never[]
   collection_skus: never[]
   codes: {
@@ -200,12 +260,19 @@ export function toCompanyPayload(c: CompanyInput, today: Date, marketName: (code
     campaign: { id: campaign, name: 'Pilot on-pack code', channel: 'wrapper', starts_on: isoDay(today), ends_on: isoDay(end) },
     skus: c.products.map((p) => ({
       id: skuId(c.id, p.id), name: p.name, variety: '', format: p.format, description: p.description, image_path: p.imageUrl, link: p.link,
+      brand: p.brand, gtin: p.gtin, category: p.category, variant: p.variant, publish_status: p.published ? 'published' : 'draft',
     })),
+    media: c.products.flatMap((p) => [
+      ...p.gallery.map((url, position) => ({ sku_id: skuId(c.id, p.id), kind: 'image' as const, url, label: null, position })),
+      ...p.links.map((l, position) => ({ sku_id: skuId(c.id, p.id), kind: 'link' as const, url: l.url, label: l.label, position })),
+    ]),
     collections: [],
     collection_skus: [],
     codes: c.products.map((p) => ({
       id: skuId(c.id, p.id), label: `${p.name}, on-pack`, target_type: 'product', sku_id: skuId(c.id, p.id),
-      collection_id: null, target_url: null, campaign_id: campaign, market: c.market, status,
+      collection_id: null, target_url: null, campaign_id: campaign, market: c.market,
+      // A draft product's code stays off until the product is published (ADR 0016, decision 3).
+      status: p.published ? status : 'inactive',
     })),
   }
 }

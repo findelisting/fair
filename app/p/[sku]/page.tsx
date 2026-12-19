@@ -57,6 +57,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
           sku={{
             id: sku.id, name: sku.name, format: sku.format, description: sku.description,
             image: sku.image_path, link: sku.link ?? company.website,
+            brand: sku.brand, variant: sku.variant, gallery: sku.gallery,
+            links: sku.links.map((l) => ({ label: l.label, href: `/o/${sku.id}?to=${l.position}` })),
           }}
         />
         <noscript>

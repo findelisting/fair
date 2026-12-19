@@ -6,6 +6,9 @@ import { testDb } from '../e2e/support/db'
 
 const CO = 'zz-e2e-admin'
 const BUCKET = 'pilot-images'
+// A save uploads each photo, then saves the text. The dev server compiles on first use and is slow under
+// parallel load; production does it in about 8 s (checked 2026-12-19).
+const SAVE_MS = 30_000
 // 2x2 red PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64')
 
@@ -57,7 +60,7 @@ test('B-AD-3: creating a company makes its QR code, dashboard link and stored ph
   await page.locator('#p0-image').setInputFiles({ name: 'bar.png', mimeType: 'image/png', buffer: PNG })
   await page.getByTestId('save-company').click()
 
-  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`), { timeout: SAVE_MS })
   await expect(page.getByTestId('admin-company-name')).toHaveText('E2E Admin Foods')
   dashboardLink = (await page.getByTestId('dashboard-link').textContent()) ?? ''
   expect(dashboardLink).toMatch(new RegExp(`^https://${CO}\\.thefinde\\.com/d/[A-Za-z0-9_-]{32}$`))
@@ -94,7 +97,7 @@ test('B-AD-6: editing keeps the first code and adds one for the new product', as
   await page.getByRole('button', { name: 'Add product' }).click()
   await page.locator('#p1-name').fill('Second Bar')
   await page.getByTestId('save-company').click()
-  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`), { timeout: SAVE_MS })
   const urls = await page.getByTestId('admin-qr').evaluateAll((els) => els.map((e) => e.getAttribute('data-url')))
   expect(urls.sort()).toEqual([`https://${CO}.thefinde.com/r/${CO}-second-bar`, `https://${CO}.thefinde.com/r/${CO}-test-bar`])
   // The photo of the first product survived the edit.
@@ -112,12 +115,54 @@ test('B-AD-9: the scan experience steps and video link are saved and shown again
   await expect(page.getByText('Enter an https:// address, for example a YouTube link.')).toBeVisible()
   await page.getByLabel('Video link (optional)').fill('youtube.com/watch?v=e2e')
   await page.getByTestId('save-company').click()
-  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`), { timeout: SAVE_MS })
   const { data } = await testDb().from('companies').select('flow_steps, video_url').eq('id', CO).single()
   expect(data).toEqual({ flow_steps: ['rate', 'video', 'shop'], video_url: 'https://youtube.com/watch?v=e2e' })
   await page.goto(`/admin/${CO}/edit`)
   await expect(steps.getByLabel(/Product story/)).not.toBeChecked()
   await expect(page.getByLabel('Video link (optional)')).toHaveValue('https://youtube.com/watch?v=e2e')
+})
+
+test('B-AD-10: product details, an extra photo, a link and draft are saved and shown again (P2B-1, P2B-7)', async ({ page }) => {
+  await page.goto(`/admin/${CO}/edit`)
+  // Products are listed by id: 0 = Second Bar, 1 = Test Bar.
+  await page.getByTestId('product-details-toggle').nth(1).click()
+  await page.locator('#p1-brand').fill('E2E Brand')
+  await page.locator('#p1-variant').fill('70% dark')
+  await page.locator('#p1-category').fill('Chocolate bar')
+  await page.locator('#p1-gtin').fill('4006381333932')
+  await page.locator('#p1-gallery').setInputFiles({ name: 'extra.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.getByTestId('gallery-preview')).toHaveCount(1)
+  await page.getByTestId('product-fields').nth(1).getByRole('button', { name: 'Add link' }).click()
+  await page.getByLabel('Link 1 label').fill('Recipes')
+  await page.getByLabel('Link 1 address').fill('e2e.example/recipes')
+  await page.getByTestId('product-published').nth(0).uncheck()
+  await page.getByTestId('save-company').click()
+  await expect(page.getByText('Enter 8, 12, 13 or 14 digits with a valid check digit.')).toBeVisible()
+
+  await page.locator('#p1-gtin').fill('4006 3813 3393 1')
+  await page.getByTestId('save-company').click()
+  await expect(page).toHaveURL(new RegExp(`/admin/${CO}$`), { timeout: SAVE_MS })
+  await expect(page.getByTestId('admin-qr-draft')).toHaveCount(1)
+
+  const db = testDb()
+  const { data: sku } = await db.from('skus').select('brand, variant, category, gtin, publish_status').eq('id', `${CO}-test-bar`).single()
+  expect(sku).toEqual({ brand: 'E2E Brand', variant: '70% dark', category: 'Chocolate bar', gtin: '4006381333931', publish_status: 'published' })
+  const { data: draft } = await db.from('skus').select('publish_status').eq('id', `${CO}-second-bar`).single()
+  expect(draft?.publish_status).toBe('draft')
+  const { data: code } = await db.from('codes').select('status').eq('id', `${CO}-second-bar`).single()
+  expect(code?.status).toBe('inactive')
+  const { data: media } = await db.from('product_media').select('kind, url, label').eq('sku_id', `${CO}-test-bar`).order('kind')
+  expect(media).toEqual([
+    { kind: 'image', url: expect.stringMatching(new RegExp(`/${BUCKET}/${CO}/[0-9a-f-]+\\.(webp|png)$`)), label: null },
+    { kind: 'link', url: 'https://e2e.example/recipes', label: 'Recipes' },
+  ])
+
+  await page.goto(`/admin/${CO}/edit`)
+  await expect(page.locator('#p1-brand')).toHaveValue('E2E Brand')
+  await expect(page.getByTestId('gallery-preview')).toHaveCount(1)
+  await expect(page.getByLabel('Link 1 label')).toHaveValue('Recipes')
+  await expect(page.getByTestId('product-published').nth(0)).not.toBeChecked()
 })
 
 test('B-AD-7: pause switches every code off; a new link replaces the old one', async ({ page }) => {
@@ -128,6 +173,9 @@ test('B-AD-7: pause switches every code off; a new link replaces the old one', a
   expect(codes?.every((c) => c.status === 'inactive')).toBe(true)
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect(page.getByText('Paused', { exact: true })).toHaveCount(0)
+  // Resuming leaves the draft product's code off (P2B-4).
+  const { data: after } = await testDb().from('codes').select('id, status').eq('company_id', CO).order('id')
+  expect(after).toEqual([{ id: `${CO}-second-bar`, status: 'inactive' }, { id: `${CO}-test-bar`, status: 'active' }])
 
   await page.getByRole('button', { name: /Make a new link/ }).click()
   await expect(page.getByText('New link made')).toBeVisible()

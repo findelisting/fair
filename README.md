@@ -135,7 +135,9 @@ The same app also runs free pilots for other companies (ADR [0015](docs/adr/0015
    - Company name. The subdomain is made from it (at most 20 characters) and cannot be changed later.
    - Website (a bare domain gets `https://`), country, brand colour, optional logo.
    - One or more products: name, photo, optional size, optional product page link (defaults to the website), optional short text.
-3. Save. The app checks the text first, then uploads the photos, creates the company and its QR codes, makes the dashboard link and adds `<slug>.thefinde.com` to Vercel.
+   - Per product, under **More details** (ADR 0016): brand (empty = company name), variant, category, GTIN/barcode (checked with the GS1 check digit, never shown publicly), up to 4 extra photos and up to 4 extra links with a label.
+   - **Published** (on by default). Off = draft: the product page is hidden and its QR code shows "code no longer active" and records nothing, until you publish. The code address never changes.
+3. Save. Photos upload one at a time first (so a big save never passes Vercel's 4.5 MB request limit), then the app checks the text, creates the company and its QR codes, makes the dashboard link and adds `<slug>.thefinde.com` to Vercel.
 4. On the company page:
    - **Subdomain** shows the Vercel state. If it is not live yet, click **Add to Vercel**, or add the domain by hand when the Vercel variables are not set.
    - **Dashboard link** is the private link `https://<slug>.thefinde.com/d/<token>`. Send it to the company. Anyone with the link can see the dashboard, and there is no password. **Make a new link** if the old one leaked; the old one stops working.
@@ -147,7 +149,7 @@ Edit the company later from its page. **Pause** stops the codes recording (they 
 ### What the shopper and the company see
 
 - Scan: `/r/<code>` stores the product, time, device type, language, country and city (from Vercel's geo headers). The IP address is never stored. Bots are kept out of the counts.
-- Product page: photo, name, short text, **Give feedback** and **Visit website**. The website click goes through `/o/<sku>`, is counted, and adds `utm_source=finde&utm_medium=qr&utm_campaign=<campaign>&utm_content=<sku>`, so the company's own analytics show Finde traffic without setup.
+- Product page: photo, brand, name, variant, short text, extra photos and links, **Give feedback** and **Visit website**. An extra link goes through `/o/<sku>?to=<n>` and is counted as a link click. The website click goes through `/o/<sku>`, is counted, and adds `utm_source=finde&utm_medium=qr&utm_campaign=<campaign>&utm_content=<sku>`, so the company's own analytics show Finde traffic without setup.
 - Feedback: stars 1 to 5 and an optional comment. No name or contact fields; emails, links and long numbers in comments are replaced by `[removed]`.
 - Dashboard tabs: Overview, QR data, Connected, Agent (answers from 20 scans, with sources), Ideas (labelled "Hypothesis, not validated"), Sources. Every tab is empty until real data arrives.
 

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CompanyForm } from '@/components/pilot/CompanyForm'
 import { loadCompany } from '@/lib/pilotAdmin'
-import { saveCompanyAction } from '../../actions'
+import { saveCompanyAction, uploadImageAction } from '../../actions'
 
 // Edit a pilot company (ADR 0015, step 4). Products keep their ids, so printed codes keep working.
 export const dynamic = 'force-dynamic'
@@ -23,10 +23,15 @@ export default async function EditCompany({ params }: { params: Promise<{ slug: 
       <CompanyForm
         mode="edit"
         action={saveCompanyAction}
+        uploadAction={uploadImageAction}
         initial={{
           slug: c.id, name: c.name, website: c.website, brandColor: c.brandColor ?? '#0F6E56', market: c.market, logoUrl: c.logoUrl,
           flowSteps: c.flowSteps, videoUrl: c.videoUrl ?? '',
-          products: c.products.map((p) => ({ id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.imageUrl })),
+          products: c.products.map((p) => ({
+            id: p.id, name: p.name, description: p.description, format: p.format, link: p.link, imageUrl: p.imageUrl,
+            brand: p.brand, variant: p.variant, category: p.category, gtin: p.gtin, published: p.published,
+            gallery: p.gallery, links: p.links,
+          })),
         }}
       />
     </main>

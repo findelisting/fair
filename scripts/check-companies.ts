@@ -90,6 +90,13 @@ async function main() {
       const [click] = await tx<{ company_id: string }[]>`select company_id from public.clicks where sku_id = 'zz-check-sku'`
       check('click is filed under the pilot company', click?.company_id === CO, click?.company_id)
 
+      // 4b. product media (ADR 0016): company from its SKU, a wrong company refused
+      await tx`insert into public.product_media (sku_id, kind, url, position) values ('zz-check-sku', 'image', 'https://e2e.example/x.webp', 0)`
+      const [media] = await tx<{ company_id: string }[]>`select company_id from public.product_media where sku_id = 'zz-check-sku'`
+      check('product media is filed under the pilot company', media?.company_id === CO, media?.company_id)
+      check('product media with a wrong company_id is refused', await refused(
+        `insert into public.product_media (sku_id, kind, url, position, company_id) values ('zz-check-sku', 'image', 'https://e2e.example/y.webp', 1, 'fairafric')`))
+
       // 6 (before the reset, while fairafric still has its data): agent counts
       const [fa] = await tx<{ n: number }[]>`
         select coalesce(sum(total), 0)::int as n

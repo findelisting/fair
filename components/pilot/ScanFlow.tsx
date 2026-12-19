@@ -30,6 +30,13 @@ export interface FlowSku {
   description: string
   image: string | null
   link: string | null
+  /** Shown instead of the company name when set (ADR 0016). */
+  brand?: string | null
+  variant?: string | null
+  /** Extra photos after the main one. */
+  gallery?: string[]
+  /** Extra links; href is the counted /o/<sku>?to=<n> address. */
+  links?: { label: string; href: string }[]
 }
 
 type Card = 'intro' | FlowStep | 'end'
@@ -231,16 +238,51 @@ function ProductPhoto({ sku, className = '' }: { sku: FlowSku; className?: strin
   )
 }
 
+/** Extra photos (a swipeable row) and extra links (ADR 0016). Plain <a>: no prefetch, so no fake clicks. */
+export function ExtraMedia({ sku }: { sku: Pick<FlowSku, 'name' | 'gallery' | 'links'> }) {
+  const gallery = sku.gallery ?? []
+  const links = sku.links ?? []
+  if (!gallery.length && !links.length) return null
+  return (
+    <div className="flow-rise flex flex-col gap-3">
+      {gallery.length > 0 && (
+        <ul className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1" aria-label={`More photos of ${sku.name}`}>
+          {gallery.map((url, k) => (
+            <li key={url} className="shrink-0 snap-start">
+              {/* eslint-disable-next-line @next/next/no-img-element -- storage URL, already resized on upload */}
+              <img src={url} alt={`${sku.name}, photo ${k + 2}`} loading="lazy" data-testid="pilot-gallery-image" className="h-28 w-28 rounded-2xl bg-surface object-cover" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {links.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {links.map((l) => (
+            <li key={l.href}>
+              <a href={l.href} target="_blank" rel="noopener" data-testid="pilot-extra-link" className="flex min-h-12 items-center justify-between gap-2 rounded-2xl bg-surface px-4 font-semibold ring-1 ring-inset ring-line hover:ring-[var(--company)]">
+                {l.label} <ExternalLink aria-hidden className="h-4 w-4 shrink-0 text-ink-tertiary" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function StoryCard({ sku, company, heading, onNext }: { sku: FlowSku; company: FlowCompany; heading: HeadingRef; onNext: () => void }) {
   return (
     <div className="flex flex-1 flex-col gap-5">
       <ProductPhoto sku={sku} className="flow-pop aspect-[4/3]" />
       <div className="flow-rise flex flex-col gap-2">
-        <p className="text-sm font-semibold text-[var(--company)]">{company.name}</p>
+        <p className="text-sm font-semibold text-[var(--company)]" data-testid="pilot-product-brand">{sku.brand || company.name}</p>
         <h2 ref={heading} tabIndex={-1} className={h2} data-testid="pilot-product-name">{sku.name}</h2>
-        {sku.format && <p className="text-ink-secondary">{sku.format}</p>}
+        {(sku.variant || sku.format) && (
+          <p className="text-ink-secondary" data-testid="pilot-product-variant">{[sku.variant, sku.format].filter(Boolean).join(' · ')}</p>
+        )}
         {sku.description && <p className="mt-1 leading-relaxed text-ink-secondary">{sku.description}</p>}
       </div>
+      <ExtraMedia sku={sku} />
       <div className="mt-auto pt-4">
         <button type="button" onClick={onNext} className={primary} data-testid="flow-next">Next</button>
       </div>
