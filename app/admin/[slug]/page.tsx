@@ -50,6 +50,7 @@ export default async function CompanyAdmin({ params, searchParams }: Props) {
           )}
           <h1 className="font-display text-3xl font-bold" data-testid="admin-company-name">{c.name}</h1>
           {!active && <span className="rounded-full bg-canvas px-3 py-1 text-xs font-semibold ring-1 ring-inset ring-line">Paused</span>}
+          <Link className={button} href={`/admin/${c.id}/knowledge`}>Knowledge &amp; FAQs</Link>
           <Link href={`/admin/${c.id}/edit`} className={`${button} ml-auto`}><Pencil aria-hidden className="h-4 w-4" /> Edit</Link>
         </div>
       </div>

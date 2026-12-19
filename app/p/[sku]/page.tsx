@@ -11,6 +11,7 @@ import { storyFor } from '@/lib/productStory'
 import { cleanParams, linkQuery } from '@/lib/params'
 import { trackPageView } from '@/lib/recordPageView'
 import { PilotProductPage } from '@/components/pilot/PilotPages'
+import { productFaqs } from '@/lib/knowledge'
 import { ScanFlow } from '@/components/pilot/ScanFlow'
 import { videoEmbedUrl } from '@/lib/videoEmbed'
 import { hostCompanyId, hostPilotSku } from '@/lib/pilotCompany'
@@ -40,6 +41,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     if (!found) notFound()
     await trackPageView({ page: 'product', sku_id: found.sku.id, campaign_id: found.sku.campaign_id, market: found.sku.market })
     const { company, sku } = found
+    const faqs = await productFaqs(company.id, sku.id)
     // Guided scan flow (ADR 0015 addendum 2026-12-09). Without JavaScript the plain product page shows instead,
     // and its feedback link goes to the /f/<sku> form, which works without JavaScript.
     return (
@@ -57,13 +59,13 @@ export default async function ProductPage({ params, searchParams }: Props) {
           sku={{
             id: sku.id, name: sku.name, format: sku.format, description: sku.description,
             image: sku.image_path, link: sku.link ?? company.website,
-            brand: sku.brand, variant: sku.variant, gallery: sku.gallery,
+            faqs, brand: sku.brand, variant: sku.variant, gallery: sku.gallery,
             links: sku.links.map((l) => ({ label: l.label, href: `/o/${sku.id}?to=${l.position}` })),
           }}
         />
         <noscript>
           <style>{'.scan-flow{display:none}'}</style>
-          <PilotProductPage company={company} sku={sku} feedbackHref={`/f/${sku.id}`} />
+          <PilotProductPage faqs={faqs} company={company} sku={sku} feedbackHref={`/f/${sku.id}`} />
         </noscript>
       </>
     )

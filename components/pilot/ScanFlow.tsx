@@ -1,5 +1,6 @@
 'use client'
 
+import { ProductFaqs, type Faq } from './ProductFaqs'
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ExternalLink, Package, Play, RotateCcw, ShoppingBag, Star } from 'lucide-react'
 import { submitPilotFeedback, type PilotFormState } from '@/app/f/[sku]/pilotActions'
@@ -27,6 +28,7 @@ export interface FlowSku {
   id: string
   name: string
   format: string
+  faqs?: Faq[]
   description: string
   image: string | null
   link: string | null
@@ -283,6 +285,7 @@ function StoryCard({ sku, company, heading, onNext }: { sku: FlowSku; company: F
         {sku.description && <p className="mt-1 leading-relaxed text-ink-secondary">{sku.description}</p>}
       </div>
       <ExtraMedia sku={sku} />
+      <ProductFaqs items={sku.faqs} />
       <div className="mt-auto pt-4">
         <button type="button" onClick={onNext} className={primary} data-testid="flow-next">Next</button>
       </div>
@@ -493,6 +496,7 @@ function EndCard({ sku, company, heading, rated, onRestart }: {
           {rated ? `Thanks for your rating. It helps ${company.name} make it even better.` : `Thanks for scanning. ${company.name} is glad you are here.`}
         </p>
       </div>
+      {!company.steps.includes('story') && <ProductFaqs items={sku.faqs} />}
       <button type="button" onClick={onRestart} className={secondary}>
         <RotateCcw aria-hidden className="h-4 w-4" /> Start again
       </button>

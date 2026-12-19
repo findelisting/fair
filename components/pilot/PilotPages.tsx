@@ -1,3 +1,4 @@
+import { ProductFaqs, type Faq } from './ProductFaqs'
 import { ArrowLeft, Check, ExternalLink, MessageSquareHeart, Package } from 'lucide-react'
 import type { PilotCompany, PilotSku } from '@/lib/pilotCompany'
 import { ExtraMedia } from './ScanFlow'
@@ -20,7 +21,7 @@ function CompanyMark({ company }: { company: PilotCompany }) {
   )
 }
 
-export function PilotProductPage({ company, sku, feedbackHref }: { company: PilotCompany; sku: PilotSku; feedbackHref: string }) {
+export function PilotProductPage({ company, sku, feedbackHref, faqs }: { faqs?: Faq[]; company: PilotCompany; sku: PilotSku; feedbackHref: string }) {
   const link = sku.link ?? company.website
   return (
     <main id="main" style={accent(company)} className="min-h-[calc(100dvh-36px)] bg-canvas">
@@ -43,6 +44,7 @@ export function PilotProductPage({ company, sku, feedbackHref }: { company: Pilo
             {(sku.variant || sku.format) && <p className="mt-2 text-ink-secondary">{[sku.variant, sku.format].filter(Boolean).join(' · ')}</p>}
           </div>
           {sku.description && <p className="leading-relaxed text-ink-secondary">{sku.description}</p>}
+          <ProductFaqs items={faqs} />
           <ExtraMedia sku={{ name: sku.name, gallery: sku.gallery, links: sku.links.map((l) => ({ label: l.label, href: `/o/${sku.id}?to=${l.position}` })) }} />
           <div className="flex flex-col gap-3">
             <a

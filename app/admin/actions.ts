@@ -1,4 +1,5 @@
 'use server'
+import { supabaseServer } from '@/lib/supabaseServer'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -67,4 +68,32 @@ export async function deleteCompanyAction(form: FormData) {
   await deleteCompany(slug)
   revalidatePath('/admin')
   redirect('/admin?deleted=1')
+}
+
+export async function saveKnowledgeAction(_previous: string, form: FormData) {
+  await requireAdmin()
+  const slug = slugOf(form)
+  const value = (key: string) => String(form.get(key) ?? '').trim()
+  const products = form.getAll('products').map(String)
+  const status = value('decision')
+  const show = form.has('show')
+  const ai = status === 'approved' && form.has('ai')
+  if (!products.length) return 'Select at least one product.'
+  if (!value('title') || !value('body') || !value('source')) return 'Enter a title, content and source.'
+  if (show && value('kind') !== 'faq') return 'Only FAQs can appear in the FAQ section.'
+  if ((show || ai) && value('visibility') !== 'public') return 'Choose public visibility or clear the public FAQ and AI options.'
+  const { error } = await supabaseServer().rpc('save_knowledge', {
+    p_company: slug, p_id: value('id') || null, p_version: Number(value('version')), p_products: products,
+    p_data: {
+      kind: value('kind'), title: value('title'), body: value('body'), category: value('category'),
+      visibility: value('visibility'), source: value('source'), note: value('note'),
+      status, show_as_faq: show, ai,
+    },
+  })
+  if (error) return error.message.includes('Stale version')
+    ? 'This record has changed. Copy your edits and reload before saving.'
+    : 'Could not save. Check the product selection and try again.'
+  const path = `/admin/${slug}/knowledge`
+  revalidatePath(path)
+  redirect(path + '?saved=' + status)
 }
