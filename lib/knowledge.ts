@@ -1,4 +1,5 @@
-﻿import { supabaseServer } from './supabaseServer'
+import 'server-only'
+import { supabaseServer } from './supabaseServer'
 
 export async function productFaqs(company: string, sku: string) {
   const { data, error } = await supabaseServer().from('knowledge_records')

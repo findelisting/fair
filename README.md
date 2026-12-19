@@ -146,6 +146,12 @@ The same app also runs free pilots for other companies (ADR [0015](docs/adr/0015
 
 Edit the company later from its page. **Pause** stops the codes recording (they show "code no longer active"); the dashboard keeps working. **Delete** removes the company, every scan, answer and click, its photos and its subdomain. It cannot be undone, and printed codes stop working.
 
+### Knowledge & FAQs (ADR 0017)
+
+In **Admin**, open a pilot company and choose **Knowledge & FAQs**. Select the products, enter a question, answer and source, then choose **Public**, tick **Show as a public FAQ** and click **Approve**. AI use has its own checkbox.
+
+Saving a draft, submitting for review or archiving removes the current answer from all linked product pages. Expand **Version history** to review earlier answers. See [slice 2c](docs/specs/platform-2c-knowledge.md).
+
 ### What the shopper and the company see
 
 - Scan: `/r/<code>` stores the product, time, device type, language, country and city (from Vercel's geo headers). The IP address is never stored. Bots are kept out of the counts.

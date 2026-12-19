@@ -47,17 +47,22 @@ create table public.knowledge_versions (
 );
 
 alter table public.knowledge_sources enable row level security;
+alter table public.knowledge_sources force row level security;
 alter table public.knowledge_records enable row level security;
+alter table public.knowledge_records force row level security;
 alter table public.knowledge_record_products enable row level security;
+alter table public.knowledge_record_products force row level security;
 alter table public.knowledge_versions enable row level security;
+alter table public.knowledge_versions force row level security;
 revoke all on public.knowledge_sources, public.knowledge_records, public.knowledge_record_products,
   public.knowledge_versions from public, anon, authenticated, service_role;
-grant select on public.knowledge_sources, public.knowledge_records, public.knowledge_record_products,
-  public.knowledge_versions to service_role;
+grant select, insert on public.knowledge_sources, public.knowledge_versions to service_role;
+grant select, insert, update on public.knowledge_records to service_role;
+grant select, insert, delete on public.knowledge_record_products to service_role;
 
 -- All writes go through this transaction. A stale editor cannot overwrite a newer approval.
 create function public.save_knowledge(p_company text, p_id uuid, p_version integer, p_data jsonb, p_products text[])
-returns uuid language plpgsql security definer set search_path = '' as $$
+returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
   rec public.knowledge_records;
   src uuid;
@@ -70,10 +75,18 @@ begin
       where company_id=p_company and status='active' and id=any(p_products))
   then raise exception 'Invalid product selection'; end if;
 
-  insert into public.knowledge_sources(company_id,kind,title,url)
-    values(p_company,case when p_data->>'source' ~ '^https?://' then 'url' else 'manual' end,
-      p_data->>'source',case when p_data->>'source' ~ '^https?://' then p_data->>'source' end)
-    returning id into src;
+  -- Keep the original source for unchanged citations. Old versions retain their source on edits.
+  select s.id into src
+    from public.knowledge_records r
+    join public.knowledge_sources s on s.id=r.source_id and s.company_id=r.company_id
+    where r.id=p_id and r.company_id=p_company and s.title=p_data->>'source';
+
+  if src is null then
+    insert into public.knowledge_sources(company_id,kind,title,url)
+      values(p_company,case when p_data->>'source' ~ '^https?://' then 'url' else 'manual' end,
+        p_data->>'source',case when p_data->>'source' ~ '^https?://' then p_data->>'source' end)
+      returning id into src;
+  end if;
 
   insert into public.knowledge_records as r
     (id,company_id,source_id,kind,title,body,category,visibility,show_as_faq,status,approved_for_ai,approved_by,approved_at)

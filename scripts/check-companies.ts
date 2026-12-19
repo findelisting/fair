@@ -10,6 +10,7 @@
 //  4. A click on a pilot product is filed under the pilot company.
 //  5. reset_demo deletes and reseeds fairafric only; the pilot company's rows survive.
 //  6. The agent counts read fairafric by default and the pilot company only when asked.
+//  7. Knowledge rejects foreign products and stale revisions.
 import './env'
 import postgres from 'postgres'
 import { assertDemoProject, dbUrlMatchesProject, normalizeDbUrl } from '../lib/demoProject'
@@ -45,14 +46,14 @@ async function main() {
 
   try {
     await sql.begin(async (tx) => {
-      const refused = async (statement: string) => {
+      const refused = async (statement: string, expected?: string) => {
         try {
           await tx.savepoint(async (sp) => {
             await sp.unsafe(statement)
           })
           return false
-        } catch {
-          return true
+        } catch (error) {
+          return !expected || (error instanceof Error && error.message === expected)
         }
       }
 
@@ -66,6 +67,26 @@ async function main() {
                values ('zz-check-sku', 'Check bar', 'check', 'bar', ${CO})`
       await tx`insert into public.codes (id, label, target_type, sku_id, campaign_id, market, company_id)
                values ('zz-check-code', 'Check code', 'product', 'zz-check-sku', 'zz-check-camp', ${market}, ${CO})`
+
+      // Knowledge checks run in the same rollback as the catalogue checks.
+      await tx`insert into public.companies (id, name, kind) values ('zz-check-other', 'Other', 'pilot')`
+      await tx`insert into public.skus (id, name, variety, format, company_id)
+               values ('zz-other-bar', 'Other bar', '', '', 'zz-check-other')`
+      const knowledge = JSON.stringify({
+        kind: 'faq', title: 'Storage?', body: 'Keep cool', category: '', source: 'Label',
+        visibility: 'public', status: 'approved', show_as_faq: true, ai: false,
+      })
+      const [{ id }] = await tx<{ id: string }[]>`
+        select public.save_knowledge(${CO}, null, 0, ${knowledge}::jsonb, array['zz-check-sku']) as id`
+      check('knowledge refuses a mixed-company product list', await refused(
+        `select public.save_knowledge('${CO}', '${id}', 1, '${knowledge}', array['zz-check-sku','zz-other-bar'])`,
+        'Invalid product selection'))
+      await tx`select public.save_knowledge(${CO}, ${id}, 1, ${knowledge}::jsonb, array['zz-check-sku'])`
+      check('knowledge refuses an edit based on an older version', await refused(
+        `select public.save_knowledge('${CO}', '${id}', 1, '${knowledge}', array['zz-check-sku'])`,
+        'Stale version'))
+      const [sources] = await tx`select count(*)::int as n from public.knowledge_sources where company_id=${CO}`
+      check('unchanged knowledge source is reused', sources.n === 1)
 
       // 1. record_scan
       await tx`select * from public.record_scan('zz-check-code', true, 'mobile', 'x-check', false)`
