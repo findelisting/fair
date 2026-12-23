@@ -83,17 +83,17 @@ export async function saveKnowledgeAction(_previous: string, form: FormData) {
   const value = (key: string) => String(form.get(key) ?? '').trim()
   const products = form.getAll('products').map(String)
   const status = value('decision')
-  const show = form.has('show')
+  // Visibility follows from the two checkboxes: shown to shoppers or used by the AI means public, neither means internal.
+  const show = value('kind') === 'faq' && form.has('show')
+  const visibility = show || form.has('ai') ? 'public' : 'internal'
   const ai = status === 'approved' && form.has('ai')
-  if (!products.length) return 'Select at least one product.'
-  if (!value('title') || !value('body') || !value('source')) return 'Enter a title, content and source.'
-  if (show && value('kind') !== 'faq') return 'Only FAQs can appear in the FAQ section.'
-  if ((show || ai) && value('visibility') !== 'public') return 'Choose public visibility or clear the public FAQ and AI options.'
+  if (!products.length) return 'Tick at least one product.'
+  if (!value('title') || !value('body') || !value('source')) return 'Fill in the question, the answer and where it comes from.'
   const { error } = await supabaseServer().rpc('save_knowledge', {
     p_company: slug, p_id: value('id') || null, p_version: Number(value('version')), p_products: products,
     p_data: {
       kind: value('kind'), title: value('title'), body: value('body'), category: value('category'),
-      visibility: value('visibility'), source: value('source'), note: value('note'),
+      visibility, source: value('source'), note: value('note'),
       status, show_as_faq: show, ai,
     },
   })

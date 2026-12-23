@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useActionState } from 'react'
+import { startTransition, useActionState, useState } from 'react'
 import { saveKnowledgeAction } from '@/app/admin/actions'
 
 export type Entry = {
@@ -28,6 +28,9 @@ export function KnowledgeForm({ slug, products, entry: e }: {
   entry?: Entry
 }) {
   const [message, action, pending] = useActionState(saveKnowledgeAction, '')
+  const [kind, setKind] = useState(e?.kind ?? 'faq')
+  // New entries are meant for shoppers and the AI unless staff untick it. A draft keeps the intent (public) until approval.
+  const aiDefault = e ? e.approved_for_ai || (e.status !== 'approved' && e.visibility === 'public') : true
   return (
     <form onSubmit={event => {
       event.preventDefault()
@@ -44,22 +47,28 @@ export function KnowledgeForm({ slug, products, entry: e }: {
         </label>)}
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Type<select className={field} name="kind" defaultValue={e?.kind}>
+        <label>Type<select className={field} name="kind" value={kind} onChange={(ev) => setKind(ev.target.value)}>
           {Object.entries({ faq: 'FAQ', spec: 'Specification', ingredients: 'Ingredients', usage: 'Usage', safety: 'Safety', doc: 'Document', other: 'Other' })
             .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         <label>Category (optional)<input className={field} name="category" maxLength={80} defaultValue={e?.category} /></label>
       </div>
-      <label>Question or title<input className={field} name="title" required maxLength={200} defaultValue={e?.title} /></label>
-      <label>Answer or content<textarea className={field} rows={5} name="body" required maxLength={8000} defaultValue={e?.body} /></label>
-      <label>Source name or URL<input className={field} required name="source" maxLength={300} defaultValue={e?.source} /></label>
-      <label>Visibility<select className={field} name="visibility" defaultValue={e?.visibility}>
-        <option value="internal">Internal</option><option value="public">Public</option>
-      </select></label>
-      <label><input type="checkbox" name="show" defaultChecked={e?.show_as_faq} /> Show as a public FAQ after approval</label>
-      <label><input type="checkbox" name="ai" defaultChecked={e?.approved_for_ai} /> Allow AI use when you click Approve</label>
+      <label>{kind === 'faq' ? 'Question' : 'Title'}<input className={field} name="title" required maxLength={200} defaultValue={e?.title}
+        placeholder={kind === 'faq' ? 'e.g. Does it contain milk?' : 'e.g. Ingredients'} /></label>
+      <label>{kind === 'faq' ? 'Answer' : 'Content'}<textarea className={field} rows={5} name="body" required maxLength={8000} defaultValue={e?.body} /></label>
+      <label>Where this comes from<input className={field} required name="source" maxLength={300} defaultValue={e?.source}
+        placeholder="e.g. Pack label, or https://…" /></label>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 font-semibold">Who can use it</legend>
+        <label className={kind === 'faq' ? '' : 'text-ink-tertiary'}>
+          <input type="checkbox" name="show" defaultChecked={e ? e.show_as_faq : true} disabled={kind !== 'faq'} /> Show it on the product page as an FAQ
+          {kind !== 'faq' && <span> (only for the FAQ type)</span>}
+        </label>
+        <label><input type="checkbox" name="ai" defaultChecked={aiDefault} /> Let the product AI agent answer with it</label>
+        <p className="text-ink-secondary">Tick neither to keep it as an internal note for staff only. Nothing reaches shoppers or the AI until you click <b>Approve</b>.</p>
+      </fieldset>
       <label>Change note (optional)<input className={field} name="note" maxLength={300} /></label>
-      <p className="text-ink-secondary">Only approved public records can appear to shoppers. Saving a draft, submitting for review or archiving immediately withdraws the previous version and clears AI approval.</p>
+      <p className="text-ink-secondary">Save draft or Submit for review takes the current version off the product page until it is approved again.</p>
       {message && <p role="alert" className="text-red-700">{message}</p>}
       <fieldset disabled={pending} className="flex flex-wrap gap-3">
         <button className={button} name="decision" value="draft">Save draft</button>
