@@ -44,7 +44,7 @@ export function cleanQuestion(v: unknown): string | null {
   return q.length >= 1 && q.length <= MAX_QUESTION_CHARS ? q : null
 }
 
-// Allergens, health, pregnancy, children, safety, certification and regulation (ADR 0018, decision 3).
+// Allergens, health, pregnancy, children, safety, quality marks and regulation (ADR 0018, decision 3).
 const SENSITIVE = new RegExp(
   [
     'allerg', 'intoleran', 'anaphyla', 'peanut', '\\bnuts?\\b', 'tree ?nut', 'almond', 'hazelnut', 'cashew', 'gluten', 'wheat', 'coeliac', 'celiac',
