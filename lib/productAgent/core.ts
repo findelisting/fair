@@ -59,13 +59,21 @@ const SENSITIVE = new RegExp(
 
 export const isSensitive = (question: string): boolean => SENSITIVE.test(question)
 
+/** The sensitive terms a question asks about, e.g. "milk" in "Does it contain milk?". */
+export const sensitiveTerms = (question: string): string[] =>
+  [...new Set([...question.matchAll(new RegExp(SENSITIVE.source, 'gi'))].map((m) => m[0].toLowerCase().trim()))]
+
 export type Gate = { ok: true; records: Retrieved[] } | { ok: false; reason: 'no-evidence' | 'sensitive-no-evidence' }
 
 /** Decides in code, before any model call, whether the retrieved records can support an answer. */
 export function evidenceGate(question: string, retrieved: Retrieved[]): Gate {
   const usable = retrieved.filter((r) => r.coverage >= MIN_COVERAGE)
   if (isSensitive(question)) {
-    const strong = usable.filter((r) => r.coverage >= MIN_SENSITIVE_COVERAGE && (SENSITIVE_KINDS as readonly string[]).includes(r.kind))
+    // Strong evidence: an ingredients, safety or FAQ record that matches most of the question (0.6), or that matches
+    // half of it and names every sensitive term asked about ("Does it contain milk?" and a record saying "No milk").
+    const terms = sensitiveTerms(question)
+    const names = (r: Retrieved) => { const text = `${r.title} ${r.body}`.toLowerCase(); return terms.every((t) => text.includes(t)) }
+    const strong = usable.filter((r) => (SENSITIVE_KINDS as readonly string[]).includes(r.kind) && (r.coverage >= MIN_SENSITIVE_COVERAGE || names(r)))
     return strong.length ? { ok: true, records: strong.slice(0, MAX_RECORDS_IN_PROMPT) } : { ok: false, reason: 'sensitive-no-evidence' }
   }
   return usable.length ? { ok: true, records: usable.slice(0, MAX_RECORDS_IN_PROMPT) } : { ok: false, reason: 'no-evidence' }
