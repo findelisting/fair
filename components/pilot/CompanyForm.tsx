@@ -50,10 +50,10 @@ export interface FormInitial {
   products: InitialProduct[]
 }
 
-/** The steps of the guided scan flow, as the admin form explains them. */
+/** The sections of the product screen after a scan (ADR 0019), as the admin form explains them. */
 const STEP_TEXT: Record<FlowStep, [string, string]> = {
-  story: ['Product story', 'Photo, name and short text of the product.'],
-  rate: ['Stars and comment', 'Stars pop up; a comment box follows that people can skip.'],
+  story: ['Product story', 'The short text, extra photos and links under the product name.'],
+  rate: ['Stars and comment', 'Stars at the bottom; a comment box follows that people can skip.'],
   video: ['Video', 'YouTube and Vimeo links play inside the page after a tap. Other links open in a new tab.'],
   shop: ['Website or shop', 'A button to the product page on their website.'],
 }
@@ -248,7 +248,7 @@ export function CompanyForm({ mode, initial, action, uploadAction }: {
         <div>
           <h2 className="font-display text-lg font-bold">Scan experience</h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            After a scan, people see &ldquo;Thanks for choosing&rdquo; with the logo, then these steps one by one, then a closing card.
+            After a scan, people see &ldquo;Thanks for choosing&rdquo; with the logo, then one product screen: photo and name, the question box when the AI agent is on, FAQs, and the sections you tick here.
           </p>
         </div>
         <div className="flex flex-col gap-2">

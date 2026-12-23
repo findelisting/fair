@@ -1,10 +1,10 @@
 ﻿export type Faq = { question: string; body: string; category: string }
 
-export function ProductFaqs({ items }: { items?: Faq[] }) {
+export function ProductFaqs({ items, title = 'Frequently asked questions' }: { items?: Faq[]; title?: string }) {
   if (!items?.length) return null
   return (
-    <section className="w-full text-left [overflow-wrap:anywhere]">
-      <h2 className="mb-3 text-lg font-bold">Frequently asked questions</h2>
+    <section className="w-full text-left [overflow-wrap:anywhere]" data-testid="product-faqs">
+      <h2 className="mb-3 text-lg font-bold">{title}</h2>
       {items.map(({ question, category, body }, index) => (
         <details key={index} className="border-t border-line py-3">
           <summary className="cursor-pointer font-semibold">

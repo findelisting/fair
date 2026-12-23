@@ -3,16 +3,16 @@
 import { ProductFaqs, type Faq } from './ProductFaqs'
 import { AskAgent } from './AskAgent'
 import { useActionState, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ExternalLink, Package, Play, RotateCcw, ShoppingBag, Star } from 'lucide-react'
+import { Check, ExternalLink, Package, Play, ShoppingBag, Star } from 'lucide-react'
 import { submitPilotFeedback, type PilotFormState } from '@/app/f/[sku]/pilotActions'
 import { FREE_TEXT_MAX } from '@/lib/feedback'
 import type { FlowStep } from '@/lib/companyConfig'
 
-// Guided scan flow (ADR 0015, addendum 2026-12-09). After a scan the shopper sees an animated
-// "Thanks for choosing" intro with the company's logo, then one card per step the company switched on
-// (story, rate, video, shop), then a closing card. Everything happens on /p/<sku>; nothing is hosted
-// or embedded: the video and shop buttons go through /v/<sku> and /o/<sku>, which count the click.
-// Without JavaScript the page shows the plain product page instead (see app/p/[sku]/page.tsx).
+// Product screen after a scan (ADR 0019, replacing the card sequence of ADR 0015's 2026-12-09 addendum).
+// A short "Thanks for choosing" intro, then one screen: product, Ask (when the agent is on), FAQs, video and shop
+// tiles, extra photos and links, and a rating at the bottom. The company's step switches turn sections on and off.
+// Nothing is hosted: the video plays from YouTube or Vimeo after a tap, or opens via /v/<sku>; the shop goes via
+// /o/<sku>; both count the click. Without JavaScript the plain product page shows (app/p/[sku]/page.tsx).
 // Animations live in app/globals.css (.flow-*) and are switched off for prefers-reduced-motion.
 
 export interface FlowCompany {
@@ -44,10 +44,8 @@ export interface FlowSku {
   links?: { label: string; href: string }[]
 }
 
-type Card = 'intro' | FlowStep | 'end'
-
-const INTRO_MS = 2600
-const SAVED_MS = 1100
+const INTRO_MS = 2200
+const SUGGESTIONS = 4
 
 const MESSAGES = {
   invalid: 'Please choose 1 to 5 stars.',
@@ -64,120 +62,104 @@ const host = (url: string | null) => {
   }
 }
 
-/** The cards this shopper sees: steps without their data (no story text, no video link, no shop link) drop out. */
-export function flowCards(company: FlowCompany, sku: FlowSku): Card[] {
-  const has: Record<FlowStep, boolean> = {
-    story: true,
-    rate: true,
-    video: company.hasVideo,
-    shop: !!sku.link,
+/** Which sections this shopper sees: a switched-on section without its data (no video link, no shop link) drops out. */
+export function screenSections(company: FlowCompany, sku: FlowSku) {
+  const on = (s: FlowStep) => company.steps.includes(s)
+  return {
+    story: on('story'),
+    rate: on('rate'),
+    video: on('video') && company.hasVideo,
+    shop: on('shop') && !!sku.link,
   }
-  return ['intro', ...company.steps.filter((s) => has[s]), 'end']
 }
 
 export function ScanFlow({ company, sku, submissionId }: { company: FlowCompany; sku: FlowSku; submissionId: string }) {
-  const cards = flowCards(company, sku)
-  const [index, setIndex] = useState(0)
-  const [dir, setDir] = useState<'fwd' | 'back'>('fwd')
-  const [rated, setRated] = useState(false)
-  const card = cards[index]
+  const [intro, setIntro] = useState(true)
   const heading = useRef<HTMLHeadingElement>(null)
-
-  const go = (to: number) => {
-    const next = Math.max(0, Math.min(cards.length - 1, to))
-    setDir(next >= index ? 'fwd' : 'back')
-    setIndex(next)
-  }
-  const next = () => go(index + 1)
+  const show = screenSections(company, sku)
+  const faqs = sku.faqs ?? []
+  const suggested = company.agent ? faqs.slice(0, SUGGESTIONS) : []
+  const moreFaqs = faqs.slice(suggested.length)
 
   // The intro moves on by itself; a tap moves on sooner.
   useEffect(() => {
-    if (card !== 'intro') return
-    const t = setTimeout(() => go(1), INTRO_MS)
+    if (!intro) return
+    const t = setTimeout(() => setIntro(false), INTRO_MS)
     return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per visit to the intro
-  }, [card])
+  }, [intro])
 
-  // Screen readers and keyboards land on the new card's heading.
+  // Screen readers and keyboards land on the product name once the intro is gone.
   useEffect(() => {
-    if (card !== 'intro') heading.current?.focus({ preventScroll: true })
-  }, [card])
-
-  const steps = cards.slice(1)
-  const stepNo = steps.indexOf(card)
+    if (!intro) heading.current?.focus({ preventScroll: true })
+  }, [intro])
 
   return (
     <main
       id="main"
       data-testid="scan-flow"
-      data-card={card}
+      data-view={intro ? 'intro' : 'home'}
       style={{ ['--company' as string]: company.brandColor }}
       className="scan-flow relative flex min-h-[calc(100dvh-36px)] flex-col overflow-hidden bg-canvas"
     >
-      {card === 'intro' ? (
-        <Intro company={company} sku={sku} onDone={() => go(1)} />
+      {intro ? (
+        <Intro company={company} sku={sku} onDone={() => setIntro(false)} />
       ) : (
-        <>
-          <header className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-5 pt-5">
-            <button
-              type="button"
-              onClick={() => go(index - 1)}
-              disabled={index <= 1}
-              aria-label="Back"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-ink-secondary hover:bg-surface disabled:invisible"
-            >
-              <ArrowLeft aria-hidden className="h-5 w-5" />
-            </button>
-            <ol className="flex items-center gap-1.5" aria-label={`Step ${stepNo + 1} of ${steps.length}`}>
-              {steps.map((s, i) => (
-                <li
-                  key={s}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${i === stepNo ? 'w-6 bg-[var(--company)]' : i < stepNo ? 'w-1.5 bg-[var(--company)]/60' : 'w-1.5 bg-line'}`}
-                />
-              ))}
-            </ol>
-            {card !== 'end' ? (
-              <button type="button" onClick={next} data-testid="flow-skip" className="h-10 rounded-full px-3 text-sm font-semibold text-ink-secondary hover:bg-surface">
-                Skip
-              </button>
-            ) : (
-              <span className="h-10 w-10" />
-            )}
+        <div className="flow-card mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 pb-8 pt-5" data-testid="product-home">
+          <header className="flex items-center gap-3">
+            <Logo company={company} size="sm" />
+            <p className="font-semibold" data-testid="pilot-product-brand">{sku.brand || company.name}</p>
           </header>
 
-          <div key={card} data-dir={dir} className="flow-card mx-auto flex w-full max-w-md flex-1 flex-col px-5 pb-10 pt-6">
-            {card === 'story' && <StoryCard sku={sku} company={company} heading={heading} onNext={next} />}
-            {card === 'rate' && (
-              <RateCard
-                sku={sku}
-                submissionId={submissionId}
-                heading={heading}
-                done={rated}
-                onSaved={() => {
-                  setRated(true)
-                  setTimeout(() => go(cards.indexOf('rate') + 1), SAVED_MS)
-                }}
-                onNext={next}
-              />
-            )}
-            {card === 'video' && <VideoCard sku={sku} company={company} heading={heading} onNext={next} />}
-            {card === 'shop' && <ShopCard sku={sku} heading={heading} onNext={next} />}
-            {card === 'end' && <EndCard sku={sku} company={company} heading={heading} rated={rated} onRestart={() => go(1)} />}
-          </div>
-        </>
+          <section className="flex flex-col gap-4">
+            {/* Without a photo, a small placeholder instead of an empty half screen. */}
+            <ProductPhoto sku={sku} className={sku.image ? 'flow-pop aspect-[4/3]' : 'flow-pop h-32'} />
+            <div className="flow-rise flex flex-col gap-1.5">
+              <h1 ref={heading} tabIndex={-1} className={h1} data-testid="pilot-product-name">{sku.name}</h1>
+              {(sku.variant || sku.format) && (
+                <p className="text-ink-secondary" data-testid="pilot-product-variant">{[sku.variant, sku.format].filter(Boolean).join(' · ')}</p>
+              )}
+              {show.story && sku.description && <p className="mt-1 leading-relaxed text-ink-secondary">{sku.description}</p>}
+            </div>
+          </section>
+
+          {company.agent && <AskAgent sku={sku.id} productName={sku.name} companyName={company.name} suggestions={suggested} />}
+          {moreFaqs.length > 0 && <ProductFaqs items={moreFaqs} title={company.agent ? 'More questions' : undefined} />}
+
+          {(show.video || show.shop) && (
+            <section className="flex flex-col gap-3" aria-label="Watch and shop">
+              {show.video && <VideoSection sku={sku} company={company} />}
+              {show.shop && (
+                <a href={`/o/${sku.id}`} className={tile} data-testid="pilot-website-link">
+                  <span className={tileIcon}><ShoppingBag aria-hidden className="h-5 w-5" /></span>
+                  <span className="flex-1">
+                    <span className="block font-semibold">Visit {host(sku.link)}</span>
+                    <span className="block text-sm text-ink-secondary">Find {sku.name} and the rest of the range</span>
+                  </span>
+                  <ExternalLink aria-hidden className="h-4 w-4 shrink-0 text-ink-tertiary" />
+                </a>
+              )}
+            </section>
+          )}
+
+          {show.story && <ExtraMedia sku={sku} />}
+
+          {show.rate && <RateSection sku={sku} company={company} submissionId={submissionId} />}
+
+          <p className="mt-auto pt-2 text-center text-xs text-ink-tertiary">Anonymous. We never ask for your name or contact details.</p>
+        </div>
       )}
-      <p className="pb-4 text-center text-xs text-ink-tertiary">Anonymous. We never ask for your name or contact details.</p>
     </main>
   )
 }
 
 function Logo({ company, size }: { company: FlowCompany; size: 'lg' | 'sm' }) {
-  const box = size === 'lg' ? 'h-24 w-24 rounded-3xl' : 'h-12 w-12 rounded-2xl'
+  const box = size === 'lg' ? 'h-24 w-24 rounded-3xl' : 'h-10 w-10 rounded-xl'
+  const letter = size === 'lg' ? 'text-3xl' : 'text-lg'
   return company.logo ? (
     // eslint-disable-next-line @next/next/no-img-element -- storage URL
-    <img src={company.logo} alt={company.name} className={`${box} bg-white object-contain p-1.5 shadow-sm`} />
+    <img src={company.logo} alt={company.name} className={`${box} bg-white object-contain p-1 shadow-sm`} />
   ) : (
-    <span className={`${box} flex items-center justify-center bg-[var(--company)] font-display text-3xl font-extrabold text-white`} aria-label={company.name}>
+    <span className={`${box} ${letter} flex shrink-0 items-center justify-center bg-[var(--company)] font-display font-extrabold text-white`} aria-label={company.name}>
       {company.name.slice(0, 1).toUpperCase()}
     </span>
   )
@@ -206,18 +188,18 @@ function Intro({ company, sku, onDone }: { company: FlowCompany; sku: FlowSku; o
         </span>
       </span>
       <span className="relative flex flex-col items-center gap-2">
-        <span className="flow-word text-sm font-semibold uppercase tracking-[0.22em] text-[var(--company)]" style={{ animationDelay: '700ms' }}>
+        <span className="flow-word text-sm font-semibold uppercase tracking-[0.22em] text-[var(--company)]" style={{ animationDelay: '500ms' }}>
           Thanks for choosing
         </span>
         <span className="font-display text-4xl font-extrabold leading-tight tracking-tight" data-testid="flow-intro-name">
           {words.map((w, i) => (
             <span key={i}>
-              <span className="flow-word inline-block" style={{ animationDelay: `${900 + i * 120}ms` }}>{w}</span>
+              <span className="flow-word inline-block" style={{ animationDelay: `${650 + i * 100}ms` }}>{w}</span>
               {i < words.length - 1 ? ' ' : ''}
             </span>
           ))}
         </span>
-        <span className="flow-word text-ink-secondary" style={{ animationDelay: `${1000 + words.length * 120}ms` }}>
+        <span className="flow-word text-ink-secondary" style={{ animationDelay: `${750 + words.length * 100}ms` }}>
           from {company.name}
         </span>
       </span>
@@ -226,11 +208,12 @@ function Intro({ company, sku, onDone }: { company: FlowCompany; sku: FlowSku; o
   )
 }
 
-type HeadingRef = React.RefObject<HTMLHeadingElement | null>
-
 const primary = 'flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[var(--company)] px-5 text-base font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-60'
 const secondary = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-semibold text-ink-secondary hover:bg-surface'
-const h2 = 'font-display text-3xl font-extrabold leading-tight tracking-tight focus:outline-none'
+const h1 = 'font-display text-3xl font-extrabold leading-tight tracking-tight focus:outline-none'
+const tile = 'flow-rise flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left ring-1 ring-inset ring-line hover:ring-[var(--company)]'
+const tileIcon = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--company)] text-white'
+const sectionCard = 'flow-rise flex flex-col gap-4 rounded-3xl bg-surface p-4 ring-1 ring-inset ring-line'
 
 function ProductPhoto({ sku, className = '' }: { sku: FlowSku; className?: string }) {
   return sku.image ? (
@@ -275,60 +258,71 @@ export function ExtraMedia({ sku }: { sku: Pick<FlowSku, 'name' | 'gallery' | 'l
   )
 }
 
-function StoryCard({ sku, company, heading, onNext }: { sku: FlowSku; company: FlowCompany; heading: HeadingRef; onNext: () => void }) {
-  return (
-    <div className="flex flex-1 flex-col gap-5">
-      <ProductPhoto sku={sku} className="flow-pop aspect-[4/3]" />
-      <div className="flow-rise flex flex-col gap-2">
-        <p className="text-sm font-semibold text-[var(--company)]" data-testid="pilot-product-brand">{sku.brand || company.name}</p>
-        <h2 ref={heading} tabIndex={-1} className={h2} data-testid="pilot-product-name">{sku.name}</h2>
-        {(sku.variant || sku.format) && (
-          <p className="text-ink-secondary" data-testid="pilot-product-variant">{[sku.variant, sku.format].filter(Boolean).join(' · ')}</p>
-        )}
-        {sku.description && <p className="mt-1 leading-relaxed text-ink-secondary">{sku.description}</p>}
+function VideoSection({ sku, company }: { sku: FlowSku; company: FlowCompany }) {
+  // YouTube and Vimeo play here after a tap; until then nothing is fetched from the video site.
+  // Other links open in a new tab via /v/<sku>, which counts the click.
+  const [playing, setPlaying] = useState(false)
+  const embed = company.videoEmbed
+  const play = () => {
+    setPlaying(true)
+    fetch(`/v/${sku.id}`, { method: 'POST', keepalive: true }).catch(() => {})
+  }
+  const label = (
+    <>
+      <span className={tileIcon}><Play aria-hidden className="ml-0.5 h-5 w-5 fill-white" /></span>
+      <span className="flex-1">
+        <span className="block font-semibold">Watch our story</span>
+        <span className="block text-sm text-ink-secondary">See how {company.name} makes {sku.name}</span>
+      </span>
+    </>
+  )
+  if (embed && playing) {
+    return (
+      <div className="flow-pop relative aspect-video w-full overflow-hidden rounded-3xl bg-ink shadow-sm">
+        <iframe
+          src={embed}
+          title={`Video from ${company.name}`}
+          data-testid="flow-video-player"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+          className="absolute inset-0 h-full w-full border-0"
+        />
       </div>
-      <ExtraMedia sku={sku} />
-      <ProductFaqs items={sku.faqs} />
-      {company.agent && <AskAgent sku={sku.id} companyName={company.name} />}
-      <div className="mt-auto pt-4">
-        <button type="button" onClick={onNext} className={primary} data-testid="flow-next">Next</button>
-      </div>
-    </div>
+    )
+  }
+  return embed ? (
+    <button type="button" onClick={play} data-testid="flow-video-play" className={tile}>{label}</button>
+  ) : (
+    <a href={`/v/${sku.id}`} target="_blank" rel="noopener" data-testid="flow-video-link" className={tile}>
+      {label}
+      <ExternalLink aria-hidden className="h-4 w-4 shrink-0 text-ink-tertiary" />
+    </a>
   )
 }
 
 const initial: PilotFormState = { status: 'idle' }
 
-function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
-  sku: FlowSku; submissionId: string; heading: HeadingRef; done: boolean; onSaved: () => void; onNext: () => void
-}) {
+function RateSection({ sku, company, submissionId }: { sku: FlowSku; company: FlowCompany; submissionId: string }) {
   const [state, action, pending] = useActionState(submitPilotFeedback, initial)
   const [rating, setRating] = useState<number | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const comment = useRef<HTMLTextAreaElement>(null)
   const err = state.status === 'error' ? state : null
-  const saved = done || state.status === 'saved'
 
-  useEffect(() => {
-    if (state.status === 'saved') onSaved()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per saved answer
-  }, [state])
-
-  if (saved) {
+  if (state.status === 'saved') {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center" data-testid="flow-saved">
-        <span className="flow-burst relative flex h-20 w-20 items-center justify-center rounded-full bg-[var(--company)] text-white">
-          <Check aria-hidden className="h-10 w-10" strokeWidth={2.5} />
+      <section className={`${sectionCard} items-center text-center`} data-testid="flow-saved">
+        <span className="flow-burst relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--company)] text-white">
+          <Check aria-hidden className="h-7 w-7" strokeWidth={2.5} />
         </span>
-        <h2 ref={heading} tabIndex={-1} className={h2}>Thank you!</h2>
-        <p className="text-ink-secondary">Your rating is saved.</p>
-        {done && <button type="button" onClick={onNext} className={primary}>Next</button>}
-      </div>
+        <p className="font-display text-xl font-extrabold" role="status">Thank you!</p>
+        <p className="text-ink-secondary">Your rating helps {company.name} make {sku.name} even better.</p>
+      </section>
     )
   }
 
   return (
-    <form ref={form} action={action} className="flex flex-1 flex-col gap-6">
+    <form ref={form} action={action} className={sectionCard} aria-labelledby="rate-title">
       <input type="hidden" name="sku" value={sku.id} />
       <input type="hidden" name="submission_id" value={submissionId} />
       <input type="hidden" name="stay" value="1" />
@@ -339,10 +333,7 @@ function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
         </label>
       </div>
 
-      <div className="flow-rise flex flex-col gap-1 text-center">
-        <h2 ref={heading} tabIndex={-1} className={h2}>How do you like it?</h2>
-        <p className="text-ink-secondary">Tap a star for {sku.name}.</p>
-      </div>
+      <h2 id="rate-title" className="text-center font-display text-xl font-extrabold">How do you like {sku.name}?</h2>
 
       {err && (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 ring-1 ring-red-200">{MESSAGES[err.error]}</p>
@@ -353,11 +344,10 @@ function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
         {[1, 2, 3, 4, 5].map((n) => (
           <label
             key={n}
-            style={{ animationDelay: `${150 + n * 80}ms` }}
-            className="flow-star relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-2xl text-[var(--company)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--company)] [&_svg]:fill-transparent [&_svg]:transition-colors hover:[&_svg]:fill-[var(--company)]/25 has-[:checked]:[&_svg]:fill-[var(--company)] [&:has(~label_input:checked)_svg]:fill-[var(--company)]"
+            className="flow-star relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl text-[var(--company)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--company)] [&_svg]:fill-transparent [&_svg]:transition-colors hover:[&_svg]:fill-[var(--company)]/25 has-[:checked]:[&_svg]:fill-[var(--company)] [&:has(~label_input:checked)_svg]:fill-[var(--company)]"
           >
             <input type="radio" name="rating" value={n} required defaultChecked={err?.rating === String(n)} className="sr-only" />
-            <Star aria-hidden className="h-11 w-11" strokeWidth={1.6} />
+            <Star aria-hidden className="h-10 w-10" strokeWidth={1.6} />
             <span className="sr-only">{n === 1 ? '1 star' : `${n} stars`}</span>
           </label>
         ))}
@@ -376,7 +366,7 @@ function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
             maxLength={FREE_TEXT_MAX}
             defaultValue={err?.comment ?? ''}
             placeholder="What do you like, or what could be better? No names, emails or phone numbers, please."
-            className="rounded-2xl bg-surface p-4 text-base ring-1 ring-inset ring-line focus:outline-none focus:ring-2 focus:ring-[var(--company)]"
+            className="rounded-2xl bg-canvas p-4 text-base ring-1 ring-inset ring-line focus:outline-none focus:ring-2 focus:ring-[var(--company)]"
           />
           <button type="submit" disabled={pending} className={primary} data-testid="pilot-feedback-submit">
             {pending ? 'Sending…' : 'Send'}
@@ -396,115 +386,5 @@ function RateCard({ sku, submissionId, heading, done, onSaved, onNext }: {
         </div>
       )}
     </form>
-  )
-}
-
-function VideoCard({ sku, company, heading, onNext }: { sku: FlowSku; company: FlowCompany; heading: HeadingRef; onNext: () => void }) {
-  // YouTube and Vimeo play here, in the card, so "Next" carries on. The player loads only after a tap;
-  // until then nothing is fetched from the video site. Other links open in a new tab via /v/<sku>.
-  const [playing, setPlaying] = useState(false)
-  const embed = company.videoEmbed
-  const play = () => {
-    setPlaying(true)
-    fetch(`/v/${sku.id}`, { method: 'POST', keepalive: true }).catch(() => {})
-  }
-  const poster = (
-    <>
-      {sku.image && (
-        // eslint-disable-next-line @next/next/no-img-element -- storage URL, decorative
-        <img src={sku.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-500 group-hover:scale-105" />
-      )}
-      <span className="flow-pulse relative flex h-20 w-20 items-center justify-center rounded-full bg-[var(--company)] text-white shadow-lg">
-        <Play aria-hidden className="ml-1 h-9 w-9 fill-white" />
-      </span>
-      <span className="sr-only">Play the video from {company.name}</span>
-    </>
-  )
-  const frame = 'flow-pop group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-3xl bg-ink shadow-sm'
-  return (
-    <div className="flex flex-1 flex-col gap-5">
-      {embed && playing ? (
-        <div className={frame}>
-          <iframe
-            src={embed}
-            title={`Video from ${company.name}`}
-            data-testid="flow-video-player"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            className="absolute inset-0 h-full w-full border-0"
-          />
-        </div>
-      ) : embed ? (
-        <button type="button" onClick={play} data-testid="flow-video-play" className={frame}>{poster}</button>
-      ) : (
-        <a href={`/v/${sku.id}`} target="_blank" rel="noopener" data-testid="flow-video-link" className={frame}>{poster}</a>
-      )}
-      <div className="flow-rise flex flex-col gap-2">
-        <h2 ref={heading} tabIndex={-1} className={h2}>Watch our story</h2>
-        <p className="text-ink-secondary">
-          See how {company.name} makes {sku.name}.{embed ? '' : ' The video opens on their own channel.'}
-        </p>
-      </div>
-      <div className="mt-auto flex flex-col gap-2 pt-4">
-        {embed ? (
-          !playing && (
-            <button type="button" onClick={play} className={primary}>
-              <Play aria-hidden className="h-5 w-5" /> Play the video
-            </button>
-          )
-        ) : (
-          <a href={`/v/${sku.id}`} target="_blank" rel="noopener" className={primary}>
-            <Play aria-hidden className="h-5 w-5" /> Watch the video
-          </a>
-        )}
-        <button type="button" onClick={onNext} className={playing ? primary : secondary} data-testid="flow-next">Next</button>
-      </div>
-    </div>
-  )
-}
-
-function ShopCard({ sku, heading, onNext }: { sku: FlowSku; heading: HeadingRef; onNext: () => void }) {
-  return (
-    <div className="flex flex-1 flex-col gap-5">
-      <div className="flow-pop relative">
-        <ProductPhoto sku={sku} className="aspect-[4/3]" />
-        <span className="absolute -bottom-4 right-5 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--company)] text-white shadow-lg">
-          <ShoppingBag aria-hidden className="h-6 w-6" />
-        </span>
-      </div>
-      <div className="flow-rise flex flex-col gap-2 pt-2">
-        <h2 ref={heading} tabIndex={-1} className={h2}>Want more {sku.name}?</h2>
-        <p className="text-ink-secondary">Find it, and the rest of the range, on {host(sku.link)}.</p>
-      </div>
-      <div className="mt-auto flex flex-col gap-2 pt-4">
-        <a href={`/o/${sku.id}`} className={primary} data-testid="pilot-website-link">
-          Visit {host(sku.link)} <ExternalLink aria-hidden className="h-4 w-4" />
-        </a>
-        <button type="button" onClick={onNext} className={secondary} data-testid="flow-next">Next</button>
-      </div>
-    </div>
-  )
-}
-
-function EndCard({ sku, company, heading, rated, onRestart }: {
-  sku: FlowSku; company: FlowCompany; heading: HeadingRef; rated: boolean; onRestart: () => void
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center" data-testid="flow-end">
-      <span className="flow-logo">
-        <Logo company={company} size="lg" />
-      </span>
-      <div className="flow-rise flex flex-col gap-2">
-        <h2 ref={heading} tabIndex={-1} className={h2}>Enjoy your {sku.name}!</h2>
-        <p className="text-ink-secondary">
-          {rated ? `Thanks for your rating. It helps ${company.name} make it even better.` : `Thanks for scanning. ${company.name} is glad you are here.`}
-        </p>
-      </div>
-      {!company.steps.includes('story') && <ProductFaqs items={sku.faqs} />}
-      {company.agent && <AskAgent sku={sku.id} companyName={company.name} />}
-      <button type="button" onClick={onRestart} className={secondary}>
-        <RotateCcw aria-hidden className="h-4 w-4" /> Start again
-      </button>
-    </div>
   )
 }
