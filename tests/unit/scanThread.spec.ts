@@ -38,6 +38,9 @@ test('ST-4: after rating, the Rate chip is gone and Where to buy comes first', (
 test('ST-5: the greeting says AI only when the agent is on', () => {
   expect(greeting(true, 'Bar', 'Acme')).toContain('answer questions')
   expect(greeting(false, 'Bar', 'Acme')).not.toMatch(/answer questions|AI|ask me/i)
+  // Nothing to pick: no "pick one below".
+  expect(greeting(false, 'Bar', 'Acme', false)).toBe('Hi! Here is Bar from Acme.')
+  expect(greeting(true, 'Bar', 'Acme', false)).toMatch(/Ask me anything.$/)
 })
 
 test('ST-6: the word reveal is capped, however long the answer', () => {

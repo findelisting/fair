@@ -64,7 +64,7 @@ test('B-SH-2: intro, product card, greeting, then chips lead to the story, the r
   await expect(page.getByTestId('pilot-product-name')).toHaveText('Shea Butter Bar')
   await expect(page.getByTestId('pilot-product-variant')).toContainText('120 g')
   // The agent is off: a greeting without AI wording, no question box.
-  await expect(page.getByTestId('host-thread')).toContainText('Here is what Shop Test Foods shares about Shea Butter Bar')
+  await expect(page.getByTestId('host-thread')).toContainText('Here is Shea Butter Bar from Shop Test Foods. Pick one below.')
   await expect(page.getByTestId('ask-input')).toHaveCount(0)
   // No video link is set, so no video chip.
   await expect(page.getByTestId('host-chip')).toHaveText(['Tell me more', 'Rate it', 'Where to buy'])

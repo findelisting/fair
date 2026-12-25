@@ -73,7 +73,7 @@ export function HostThread({ company, sku, submissionId }: { company: FlowCompan
       at(650, () => setTyping(true)),
       at(1450, () => {
         setTyping(false)
-        setItems((list) => (list.some((i) => i.t === 'host') ? list : [...list, { id: nextId.current++, t: 'host', text: greeting(content.agent, sku.name, company.name) }]))
+        setItems((list) => (list.some((i) => i.t === 'host') ? list : [...list, { id: nextId.current++, t: 'host', text: greeting(content.agent, sku.name, company.name, actions(content).length > 0) }]))
       }),
       at(1750, offer),
     ]

@@ -66,10 +66,12 @@ export function take(progress: ThreadProgress, action: Action): ThreadProgress {
     : { ...progress, used: [...progress.used, action.kind] }
 }
 
-export function greeting(agent: boolean, product: string, company: string): string {
+/** The host's first line. "Pick one below" only when there is something to pick. */
+export function greeting(agent: boolean, product: string, company: string, choices = true): string {
+  const pick = choices ? (agent ? ' Ask me anything, or pick one below.' : ' Pick one below.') : agent ? ' Ask me anything.' : ''
   return agent
-    ? `Hi! I can answer questions about ${product}, using what ${company} has approved. Ask me anything, or pick one below.`
-    : `Hi! Here is what ${company} shares about ${product}. Pick one below.`
+    ? `Hi! I can answer questions about ${product}, using what ${company} has approved.${pick}`
+    : `Hi! Here is ${product} from ${company}.${pick}`
 }
 
 export const HOST_LINE: Record<Exclude<ActionKind, 'faq'>, (product: string, company: string) => string> = {
