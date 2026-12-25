@@ -1,8 +1,8 @@
 // The shopper flow on a pilot company's subdomain (ADR 0015, step 5):
-// scan, intro, then one product screen (ADR 0019: product, stars and comment, video and shop tiles),
+// scan, intro, then the host conversation (ADR 0020: product card, greeting, chips for story, rating, video and shop),
 // "Visit website" and video clicks, and what never shows there.
 import { createHash, randomBytes } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { testDb } from '../e2e/support/db'
 
 const CO = 'zz-e2e-shop'
@@ -52,7 +52,9 @@ test('B-SH-1: a scan records country and city and opens the product page on the 
   }).toEqual([expect.objectContaining({ company_id: CO, country: 'GH', city: 'Accra' })])
 })
 
-test('B-SH-2: intro, then one screen with the product, the shop tile and the stars; no steps to click through', async ({ page, baseURL }) => {
+const chip = (page: Page, kind: string) => page.getByTestId('host-chip').and(page.locator(`[data-kind="${kind}"]`))
+
+test('B-SH-2: intro, product card, greeting, then chips lead to the story, the rating and the shop', async ({ page, baseURL }) => {
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await expect(page.getByTestId('pilot-banner')).toBeVisible()
   await expect(page.getByTestId('flow-intro')).toContainText('Thanks for choosing')
@@ -60,24 +62,31 @@ test('B-SH-2: intro, then one screen with the product, the shop tile and the sta
   await page.getByTestId('flow-intro').click()
 
   await expect(page.getByTestId('pilot-product-name')).toHaveText('Shea Butter Bar')
-  await expect(page.getByText('Hand-made in Tamale.')).toBeVisible()
-  // Everything is on one screen: shop tile and stars together, no Next or Skip. No video link is set, so no video tile.
-  await expect(page.getByTestId('pilot-website-link')).toHaveText(/Visit shop-test\.example/)
-  await expect(page.getByTestId('flow-video-link')).toHaveCount(0)
-  await expect(page.getByTestId('flow-next')).toHaveCount(0)
-  await expect(page.getByTestId('flow-skip')).toHaveCount(0)
-  // The agent is off for this company: no question box.
-  await expect(page.getByTestId('ask-panel')).toHaveCount(0)
+  await expect(page.getByTestId('pilot-product-variant')).toContainText('120 g')
+  // The agent is off: a greeting without AI wording, no question box.
+  await expect(page.getByTestId('host-thread')).toContainText('Here is what Shop Test Foods shares about Shea Butter Bar')
+  await expect(page.getByTestId('ask-input')).toHaveCount(0)
+  // No video link is set, so no video chip.
+  await expect(page.getByTestId('host-chip')).toHaveText(['Tell me more', 'Rate it', 'Where to buy'])
 
-  // The comment box appears only after a star is chosen.
+  await chip(page, 'story').click()
+  await expect(page.getByTestId('host-card-story')).toContainText('Hand-made in Tamale.')
+
+  await chip(page, 'rate').click()
   await expect(page.getByTestId('flow-comment')).toHaveCount(0)
   await page.locator('label.flow-star').nth(3).click()
   await expect(page.getByLabel('4 stars', { exact: true })).toBeChecked()
   await page.getByLabel(/Anything to add/).fill('Lovely texture. Mail me at someone@example.com')
   await page.getByTestId('pilot-feedback-submit').click()
-  await expect(page.getByTestId('flow-saved')).toContainText('Thank you')
+  await expect(page.getByTestId('flow-saved')).toContainText('Rating saved')
+  await expect(page.getByTestId('host-thread')).toContainText('Shop Test Foods reads every rating')
+
+  // After rating, Where to buy comes first and the Rate chip is gone.
+  await expect(page.getByTestId('host-chip').first()).toHaveText('Where to buy')
+  await expect(chip(page, 'rate')).toHaveCount(0)
+  await chip(page, 'shop').click()
+  await expect(page.getByTestId('pilot-website-link')).toHaveText(/Visit shop-test\.example/)
   await expect(page).toHaveURL(new RegExp(`/p/${SKU}$`))
-  await expect(page.getByTestId('pilot-website-link')).toBeVisible()
 
   const { data } = await testDb().from('feedback').select('rating, free_text, company_id, campaign_id, market, taste_note').eq('sku_id', SKU)
   expect(data).toEqual([{ rating: 4, free_text: 'Lovely texture. Mail me at [removed]', company_id: CO, campaign_id: `${CO}-pilot`, market: 'GH', taste_note: '' }])
@@ -148,12 +157,16 @@ test('B-SH-8: without JavaScript the product page shows the plain page with its 
   await ctx.close()
 })
 
-test('B-SH-9: video tile: skipping the comment still saves the stars; /v counts a video click', async ({ page, request, baseURL }) => {
+test('B-SH-9: video chip: skipping the comment still saves the stars; /v counts a video click', async ({ page, request, baseURL }) => {
   await testDb().from('companies').update({ video_url: 'https://video.example/shea', flow_steps: ['rate', 'video'] }).eq('id', CO)
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await page.getByTestId('flow-intro').click()
+  await expect(page.getByTestId('host-chip')).toHaveText(['Watch our story', 'Rate it'])
+  await chip(page, 'rate').click()
   await page.locator('label.flow-star').nth(1).click()
   await page.getByTestId('flow-skip-comment').click()
+  await expect(page.getByTestId('flow-saved')).toBeVisible()
+  await chip(page, 'video').click()
   await expect(page.getByTestId('flow-video-link')).toHaveAttribute('href', `/v/${SKU}`)
   await expect(page.getByTestId('pilot-website-link')).toHaveCount(0)
   await expect.poll(async () => {
@@ -170,25 +183,24 @@ test('B-SH-9: video tile: skipping the comment still saves the stars; /v counts 
   }).toBe(1)
 })
 
-test('B-SH-10: only "rate" switched on: no story text, video or shop tile, and /v answers 404', async ({ page, request, baseURL }) => {
+test('B-SH-10: only "rate" switched on: only the Rate chip, no story text, and /v answers 404', async ({ page, request, baseURL }) => {
   await testDb().from('companies').update({ flow_steps: ['rate'] }).eq('id', CO)
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await page.getByTestId('flow-intro').click()
   await expect(page.getByTestId('pilot-product-name')).toHaveText('Shea Butter Bar')
-  await expect(page.getByLabel('5 stars', { exact: true })).toBeAttached()
+  await expect(page.getByTestId('host-chip')).toHaveText(['Rate it'])
   await expect(page.getByText('Hand-made in Tamale.')).toHaveCount(0)
-  await expect(page.getByTestId('pilot-website-link')).toHaveCount(0)
-  await expect(page.getByTestId('flow-video-link')).toHaveCount(0)
   expect((await request.get(`/v/${SKU}`, { headers: { host: new URL(pilotOrigin(baseURL!)).host }, maxRedirects: 0 })).status()).toBe(404)
 })
 
-test('B-SH-11: a YouTube link plays on the page after a tap and counts a play; the shop tile stays', async ({ page, baseURL }) => {
+test('B-SH-11: a YouTube video plays in its card after a tap and counts a play; nothing loads from YouTube before', async ({ page, baseURL }) => {
   await testDb().from('companies').update({ video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', flow_steps: ['video', 'shop'] }).eq('id', CO)
   const before = (await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('company_id', CO).eq('target', 'video')).count ?? 0
   const thirdParty: string[] = []
   page.on('request', (r) => { if (!r.url().startsWith(pilotOrigin(baseURL!))) thirdParty.push(r.url()) })
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await page.getByTestId('flow-intro').click()
+  await chip(page, 'video').click()
   await expect(page.getByTestId('flow-video-play')).toBeVisible()
   expect(thirdParty.filter((u) => /youtube|ytimg|google/.test(u))).toEqual([])
 
@@ -197,12 +209,22 @@ test('B-SH-11: a YouTube link plays on the page after a tap and counts a play; t
   await expect(page).toHaveURL(new RegExp(`/p/${SKU}$`))
   await expect.poll(async () => (await testDb().from('clicks').select('id', { count: 'exact', head: true }).eq('company_id', CO).eq('target', 'video')).count).toBe(before + 1)
 
+  await chip(page, 'shop').click()
   await expect(page.getByTestId('pilot-website-link')).toBeVisible()
+  await expect(page.getByTestId('flow-video-player')).toBeVisible()
 })
 
-test('B-SH-12: the intro moves on by itself', async ({ page, baseURL }) => {
+test('B-SH-12: the intro moves on by itself and focus lands on the product name', async ({ page, baseURL }) => {
   await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
   await expect(page.getByTestId('flow-intro')).toBeVisible()
-  await expect(page.getByTestId('product-home')).toBeVisible({ timeout: 5000 })
+  await expect(page.getByTestId('host-thread')).toBeVisible({ timeout: 5000 })
   await expect(page.getByTestId('pilot-product-name')).toBeFocused()
+})
+
+test('B-SH-13: with reduced motion the greeting and chips show at once, without typing dots', async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(`${pilotOrigin(baseURL!)}/p/${SKU}`)
+  await page.getByTestId('flow-intro').click()
+  await expect(page.getByTestId('host-chip').first()).toBeVisible({ timeout: 1000 })
+  await expect(page.getByTestId('host-typing')).toHaveCount(0)
 })

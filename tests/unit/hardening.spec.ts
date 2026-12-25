@@ -13,9 +13,9 @@ test('H-5: no video files in the repo', () => {
   expect(tracked.filter((f) => /\.(mp4|mov|webm|m4v|avi|mkv|ogv)$/i.test(f))).toEqual([])
 })
 
-// One exception (ADR 0015, addendum 2026-12-09): the pilot scan flow's video card frames a YouTube or
+// One exception (ADR 0015 addendum 2026-12-09, ADR 0020): the pilot scan flow's video card frames a YouTube or
 // Vimeo player after a tap. The fairafric demo pages still embed nothing.
-const PLAYER_CARD = 'components/pilot/ScanFlow.tsx'
+const PLAYER_CARD = 'components/pilot/flowParts.tsx'
 
 test('H-5: no <video>, and no <iframe> outside the pilot video card', () => {
   expect(appSource.filter((f) => /<video\b/i.test(read(f)))).toEqual([])

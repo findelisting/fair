@@ -50,12 +50,12 @@ export interface FormInitial {
   products: InitialProduct[]
 }
 
-/** The sections of the product screen after a scan (ADR 0019), as the admin form explains them. */
+/** What the host offers in the conversation after a scan (ADR 0020), as the admin form explains it. */
 const STEP_TEXT: Record<FlowStep, [string, string]> = {
-  story: ['Product story', 'The short text, extra photos and links under the product name.'],
-  rate: ['Stars and comment', 'Stars at the bottom; a comment box follows that people can skip.'],
-  video: ['Video', 'YouTube and Vimeo links play inside the page after a tap. Other links open in a new tab.'],
-  shop: ['Website or shop', 'A button to the product page on their website.'],
+  story: ['Tell me more', 'The short text, extra photos and links of the product.'],
+  rate: ['Rate it', 'Stars pop up; a comment box follows that people can skip.'],
+  video: ['Watch our story', 'YouTube and Vimeo links play inside the conversation after a tap. Other links open in a new tab.'],
+  shop: ['Where to buy', 'A button to the product page on their website.'],
 }
 
 type Action = (state: SaveState, form: FormData) => Promise<SaveState>
@@ -248,7 +248,7 @@ export function CompanyForm({ mode, initial, action, uploadAction }: {
         <div>
           <h2 className="font-display text-lg font-bold">Scan experience</h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            After a scan, people see &ldquo;Thanks for choosing&rdquo; with the logo, then one product screen: photo and name, the question box when the AI agent is on, FAQs, and the sections you tick here.
+            After a scan, people see &ldquo;Thanks for choosing&rdquo; with the logo, then a conversation: the product card, a greeting, and suggestions to tap. Approved FAQs come first (answered by the AI when the agent is on), then the options you tick here.
           </p>
         </div>
         <div className="flex flex-col gap-2">

@@ -1,6 +1,6 @@
 # ADR 0019: One-screen product page after a scan
 
-Date: 2026-12-23. Status: accepted. Replaces the card sequence of ADR 0015, addendum 2026-12-09. Keeps its intro.
+Date: 2026-12-23. Status: superseded by ADR 0020 (layout); its section switches stay. Replaces the card sequence of ADR 0015, addendum 2026-12-09. Keeps its intro.
 
 ## Context
 

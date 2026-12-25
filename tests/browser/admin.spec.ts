@@ -109,7 +109,7 @@ test('B-AD-9: the scan experience steps and video link are saved and shown again
   await page.goto(`/admin/${CO}/edit`)
   const steps = page.getByTestId('flow-fields')
   await expect(steps.getByRole('checkbox')).toHaveCount(4)
-  await steps.getByLabel(/Product story/).uncheck()
+  await steps.getByLabel(/Tell me more/).uncheck()
   await page.getByLabel('Video link (optional)').fill('http://insecure.example/v')
   await page.getByTestId('save-company').click()
   await expect(page.getByText('Enter an https:// address, for example a YouTube link.')).toBeVisible()
@@ -119,7 +119,7 @@ test('B-AD-9: the scan experience steps and video link are saved and shown again
   const { data } = await testDb().from('companies').select('flow_steps, video_url').eq('id', CO).single()
   expect(data).toEqual({ flow_steps: ['rate', 'video', 'shop'], video_url: 'https://youtube.com/watch?v=e2e' })
   await page.goto(`/admin/${CO}/edit`)
-  await expect(steps.getByLabel(/Product story/)).not.toBeChecked()
+  await expect(steps.getByLabel(/Tell me more/)).not.toBeChecked()
   await expect(page.getByLabel('Video link (optional)')).toHaveValue('https://youtube.com/watch?v=e2e')
 })
 

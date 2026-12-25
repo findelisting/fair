@@ -433,6 +433,64 @@ dialog.drawer[open]::backdrop {
   }
 }
 
+/* AI host conversation (components/pilot/HostThread.tsx, ADR 0020). Final state without animation, like the flow rules. */
+@media (prefers-reduced-motion: no-preference) {
+  .thread-in-left {
+    transform-origin: bottom left;
+    animation: thread-in-left 0.45s var(--ease-out-soft) both;
+  }
+  .thread-in-right {
+    transform-origin: bottom right;
+    animation: thread-in-right 0.35s var(--ease-out-soft) both;
+  }
+  .chip-in {
+    animation: flow-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .word-in {
+    animation: word-in 0.35s var(--ease-out-soft) both;
+  }
+  .thread-fade {
+    animation: fade-in 0.4s var(--ease-out) both;
+  }
+  .thread-photo {
+    animation: flow-backdrop 1s var(--ease-out-soft) both;
+  }
+  .typing-dot {
+    animation: typing-dot 1s ease-in-out infinite;
+  }
+}
+@keyframes thread-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.96);
+  }
+}
+@keyframes thread-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px) scale(0.96);
+  }
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(3px);
+  }
+}
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
 @keyframes flow-ring {
   from {
     stroke-dashoffset: 100;

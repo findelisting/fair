@@ -39,18 +39,17 @@ test.beforeAll(async () => {
 })
 test.afterAll(cleanup)
 
-test('B-AG-1: a shopper asks on the product page and sees the answer with its source', async ({ page, baseURL }) => {
+test('B-AG-1: the host greets with AI wording; a typed question gets the answer with its source', async ({ page, baseURL }) => {
   const port = new URL(baseURL!).port
   await page.goto(`http://${CO}.localhost:${port}/p/${CO}-bar`)
   await page.getByTestId('flow-intro').click()
-  // The question box is part of the product screen, no extra tap.
-  await expect(page.getByTestId('ask-panel')).toBeVisible()
+  await expect(page.getByTestId('host-thread')).toContainText('I can answer questions about Agent Bar')
   await page.getByTestId('ask-input').fill('Is the wrapper recyclable?')
   await page.getByTestId('ask-send').click()
   const answer = page.getByTestId('ask-answer')
   await expect(answer).toHaveAttribute('data-status', 'answered')
   await expect(answer).toContainText('paper recycling')
-  await expect(page.getByTestId('ask-sources')).toContainText('Is the wrapper recyclable? (FAQ, v1)')
+  await expect(page.getByTestId('ask-sources')).toContainText('Based on: Is the wrapper recyclable? (FAQ, v1)')
 
   await page.getByTestId('ask-input').fill('Who designed the logo?')
   await page.getByTestId('ask-send').click()
@@ -58,15 +57,19 @@ test('B-AG-1: a shopper asks on the product page and sees the answer with its so
   await expect(page.getByTestId('ask-answer').nth(1)).toContainText("don't have verified information")
 })
 
-test('B-AG-2: a suggested question shows the approved FAQ answer at once, with no AI call', async ({ page, baseURL }) => {
+test('B-AG-2: a suggested question goes to the AI and comes back with its source; the chip is then gone', async ({ page, baseURL }) => {
   const port = new URL(baseURL!).port
   const asks: string[] = []
-  page.on('request', (r) => { if (r.url().includes('/api/ask')) asks.push(r.url()) })
+  page.on('request', (r) => { if (r.url().includes('/api/ask')) asks.push(r.postData() ?? '') })
   await page.goto(`http://${CO}.localhost:${port}/p/${CO}-bar`)
   await page.getByTestId('flow-intro').click()
-  await page.getByTestId('ask-suggestion').filter({ hasText: 'How should I store it?' }).click()
+  const faq = page.getByTestId('host-chip').filter({ hasText: 'How should I store it?' })
+  await faq.click()
+  await expect(page.getByTestId('host-typing')).toBeVisible()
   await expect(page.getByTestId('ask-answer')).toContainText('Keep it cool and dry.')
-  await expect(page.getByTestId('ask-sources')).toContainText('How should I store it? (FAQ)')
-  await expect(page.getByTestId('ask-suggestion').filter({ hasText: 'How should I store it?' })).toHaveCount(0)
-  expect(asks).toEqual([])
+  await expect(page.getByTestId('ask-sources')).toContainText('Based on: How should I store it? (FAQ, v1)')
+  expect(asks).toHaveLength(1)
+  expect(JSON.parse(asks[0])).toEqual({ sku: `${CO}-bar`, question: 'How should I store it?' })
+  await expect(page.getByTestId('host-chip').first()).toBeVisible()
+  await expect(faq).toHaveCount(0)
 })
